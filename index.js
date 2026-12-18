@@ -1,6 +1,6 @@
 /* 怎么全是毛玻璃（左右边栏整合）—— SillyTavern 第三方扩展
    不依赖酒馆助手：预设 / 世界书管理页使用本扩展内置的原生接口层。
-   内容 = 右侧边栏整合版（与当前测试0.16同步）+ 左侧边栏（原 V.1.1-左侧边栏）。
+   内容 = 右侧边栏整合版（基于测试0.16，含后续更新）+ 左侧边栏（原 V.1.1-左侧边栏）。
    每个脚本仍保留自己的闭包与状态，公共逻辑未重复实现，因此不会互相覆盖。 */
 /* 原生替换层：预设 / 世界书。只依赖 SillyTavern 自带模块，不需要酒馆助手。 */
 ;(function () {
@@ -1273,6 +1273,19 @@ html.ts-on body #tsk-ed textarea.fi{flex:1 1 auto;min-height:0!important;resize:
 html.ts-on body #tsk .ext .inline-drawer.tsk-top:has(>.inline-drawer-content[style*="block"],>.inline-drawer-header .inline-drawer-icon.up)>.inline-drawer-header{position:sticky!important;top:0!important;z-index:5!important;
   background:rgba(var(--ts-bg-rgb,14,14,14),var(--ts-pa,1))!important;backdrop-filter:blur(max(var(--ts-pop-blur,0px),12px))!important;-webkit-backdrop-filter:blur(max(var(--ts-pop-blur,0px),12px))!important}
 .tsw .row.off .nm{opacity:.45}
+/* 酒馆的「管理扩展程序」弹窗：从扩展页打开时（带 tsk-pop，见 24.2），左右留页边距基础值，底色、透明、模糊和右侧边栏一样 */
+html.ts-on body dialog.popup.tsk-pop{width:calc(100vw - 2 * var(--ts-pad))!important;max-width:560px!important;min-width:0!important;
+  max-height:calc(var(--ts-vh,100dvh) - 2 * var(--ts-pad))!important;margin:auto!important;padding:var(--ts-mx)!important;box-sizing:border-box!important;
+  border:none!important;border-radius:20px!important;box-shadow:0 20px 48px -6px var(--ts-shadow3,rgba(0,0,0,.6))!important;
+  background:rgba(var(--ts-bg-rgb,14,14,14),var(--ts-pa,1))!important;backdrop-filter:blur(var(--ts-pop-blur,0px))!important;-webkit-backdrop-filter:blur(var(--ts-pop-blur,0px))!important;
+  color:var(--notes-text-primary)!important;font-size:var(--ts-fi)!important}
+html.ts-on.ts-night body dialog.popup.tsk-pop{background:rgba(38,38,38,var(--ts-pa,1))!important}
+@supports (color: color-mix(in srgb, red, blue)) {
+  html.ts-on.ts-night body dialog.popup.tsk-pop{background:color-mix(in srgb,color-mix(in srgb,var(--notes-bg) 86%,#fff) calc(var(--ts-pa,1) * 100%),transparent)!important}
+}
+html.ts-on body dialog.popup.tsk-pop::backdrop{background:rgba(0,0,0,.3)}
+/* 弹窗里面：各块和各个扩展条目原来的底色、阴影去掉，只留一条细边框，透出弹窗的毛玻璃 */
+html.ts-on body dialog.popup.tsk-pop :is(.popup-body,.popup-content,.popup-controls,.extensions_info,.extension_block){background:transparent!important;box-shadow:none!important;border-color:var(--notes-line)!important}
 
 /* ===== 2.17 预设和世界书的编辑页：条目、分组、预设设置折叠栏、缝预设 ===== */
 /* 条目：拖动、（分组时的勾选框）、名字、几个小图标、最右边的开关 */
@@ -6943,11 +6956,26 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       }
     }
   }
+  // 管理扩展程序：点酒馆原来的按钮；新弹出的窗口标上 tsk-pop，换成和右侧边栏一样的毛玻璃（见 2.16）
+  let exPopT = 0
+  function exManage() {
+    const b = $('#extensions_details')
+    if (!b) return toast('没找到酒馆的「管理扩展程序」按钮', 'warning')
+    const before = new Set($$('dialog.popup'))
+    b.click()
+    let n = 0; clearInterval(exPopT)
+    exPopT = setInterval(() => {
+      const open = $$('dialog.popup[open]'), d = open.find(x => !before.has(x)) || open[open.length - 1]
+      if (d) { d.classList.add('tsk-pop'); return clearInterval(exPopT) }
+      if (++n > 40) clearInterval(exPopT)
+    }, 50)
+  }
   TK.ext = {
     title: '扩展程序', bar: true,
     render(el) {
       exEdit = false; exInfo = null
       $('.tb', el).innerHTML = `<span class="sp"></span>
+        <button type="button" class="ib" data-xa="mng" title="管理扩展程序"><i class="fa-solid fa-cubes"></i></button>
         <button type="button" class="ib" data-xa="up" title="更新自己安装的扩展"><i class="fa-solid fa-rotate"></i></button>
         <button type="button" class="ib" data-xa="edit" title="编辑"><i class="fa-solid fa-pen-to-square"></i></button>
         <button type="button" class="ib add" data-xa="add" title="安装扩展"><i class="fa-solid fa-plus"></i></button>`
@@ -6960,6 +6988,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       const a = t.closest('[data-xa]')
       if (a) {
         const k = a.dataset.xa
+        if (k === 'mng') return exManage()
         if (k === 'up') return exUpdate(a)
         if (k === 'edit') { exEdit = !exEdit; return exPaint() }
         if (k === 'add') { const b = $('#third_party_extension_button'); if (b) b.click(); else toast('没找到酒馆的安装扩展按钮', 'warning'); return }
@@ -9188,6 +9217,7 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
   }
 })()
 // —— 右侧边栏（整合版）结束 ——
+
 
 /* ==================== 左侧边栏（原 V.1.1-左侧边栏） ==================== */
 /* 左侧边栏（合并版）：侧边栏框架、搜索聊天、新建、最近聊天、音乐播放器、歌词、羁绊小票机、导入 */
