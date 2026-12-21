@@ -9446,6 +9446,8 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
   let tries = 0
   const lateStart = !!(W.performance && W.performance.now() > 30000)
   ;(function boot() {
+    if (W.__ts?.destroy !== destroy) return
+    if (ctx()?.extensionSettings?.disabledExtensions?.includes("third-party/SillyTavern-Moli-Glass")) { destroy(); return }
     try {
       if (mount()) { setTimeout(health, 3000); setTimeout(tip, 800); return }
       if (++tries < 60) return void setTimeout(boot, 500)
@@ -9595,8 +9597,8 @@ html.tsl-open #tsl-side{transform:none!important}
 #tsl-side .tsl-acts{display:flex;justify-content:space-around;padding:2px 0 4px}
 #tsl-side .tsl-act{display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:0!important;border:none!important;background:none!important;cursor:pointer;
   color:var(--notes-text-secondary)!important;font-size:calc(11px * var(--tsl-f))!important}
-#tsl-side .tsl-act i{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--notes-bg-tertiary);color:var(--notes-text-primary);font-size:16px;transition:background .15s}
-#tsl-side .tsl-act:active i{background:var(--ts-accent-soft)}
+#tsl-side .tsl-act i{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:none!important;color:var(--ts-accent,var(--notes-text-primary))!important;font-size:16px}
+#tsl-side .tsl-act:active i{opacity:.7}
 
 /* ===== 2.6 搜索页：贴着屏幕顶部推下来 ===== */
 #tsl-pg{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:4002!important;display:none;flex-direction:column;box-sizing:border-box;
@@ -10301,86 +10303,55 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   }
 
   // ==================== 6. 最近聊天 ====================
-  // ---------- 6.1 读取：所有角色里的聊天 ----------
-  // 先用酒馆的「最近聊天」接口马上显示（有的版本只返回几条），再把每个角色的全部聊天读出来补齐；30 秒内重复打开不再读
-  let recs = [], recTok = 0, recScanAt = 0, recAll = null
+  // ---------- 6.1 读取：所有角色里最近的聊天 ----------
+  // 用酒馆的「最近聊天」接口，再用每个角色、群聊最后一次的聊天补上（有的酒馆版本接口只返回几条），重复的合并
+  const RECENT_MAX = 6   // 左侧边栏显示几条最近聊天
+  let recs = [], recTok = 0
   const recKey = x => (x.group ? 'g:' + x.group : x.avatar) + '|' + x.file
   const noJl = f => String(f).replace(/\.jsonl$/, '')
-  function recMerge(a, b) {
-    const m = new Map(a.map(x => [recKey(x), x]))
-    for (const x of b) {
-      const k = recKey(x), o = m.get(k)
-      if (!o) { m.set(k, x); continue }
-      const t = Math.max(o.t || 0, x.t || 0)
-      m.set(k, Object.assign({}, o, { t, date: t ? fmtDate(new Date(t)) : '', text: x.text || o.text }))
-    }
-    return [...m.values()]
-  }
   async function fetchRecent() {
     const c = ctx(); if (!c) return []
+    const m = new Map()
+    const add = x => {
+      const k = recKey(x), o = m.get(k)
+      if (!o) return void m.set(k, x)
+      const t = Math.max(o.t || 0, x.t || 0)
+      m.set(k, Object.assign({}, o, { t, date: t ? fmtDate(new Date(t)) : '', text: o.text || x.text }))
+    }
     try {
-      const r = await fetch('/api/chats/recent', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ max: 1000 }) })
-      if (!r.ok) return []
-      let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
-      return j.filter(x => x && x.file_name).map(x => {
-        const d = parseDate(x.last_mes)
-        return { file: noJl(x.file_name), avatar: x.avatar ? String(x.avatar) : '', group: x.group ? String(x.group) : '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' }
-      }).filter(x => x.avatar || x.group)
-    } catch (e) { return [] }
-  }
-  // 每个角色的全部聊天：一次读 6 个角色；群聊按群里记的聊天列表补上
-  async function scanAll() {
-    const c = ctx(); if (!c) return []
-    const list = (c.characters || []).filter(ch => ch && ch.avatar), out = []
-    let i = 0
-    const work = async () => {
-      while (i < list.length) {
-        const ch = list[i++]
-        try {
-          const r = await fetch('/api/characters/chats', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ avatar_url: ch.avatar }) })
-          if (!r.ok) continue
-          let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
-          for (const x of j) {
-            if (!x || !x.file_name) continue
-            const d = parseDate(x.last_mes)
-            out.push({ file: noJl(x.file_name), avatar: ch.avatar, group: '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' })
-          }
-        } catch (e) {}
+      const r = await fetch('/api/chats/recent', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ max: 40 }) })
+      if (r.ok) {
+        let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
+        j.filter(x => x && x.file_name && (x.avatar || x.group)).forEach(x => {
+          const d = parseDate(x.last_mes)
+          add({ file: noJl(x.file_name), avatar: x.avatar ? String(x.avatar) : '', group: x.group ? String(x.group) : '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' })
+        })
       }
-    }
-    await Promise.all(Array.from({ length: Math.min(6, list.length) }, work))
-    for (const g of (c.groups || [])) {
-      if (!g || !g.id) continue
-      for (const cid of (Array.isArray(g.chats) ? g.chats : [])) {
-        const cur = String(cid) === String(g.chat_id) && +g.date_last_chat > 0, d = cur ? new Date(+g.date_last_chat) : null
-        out.push({ file: noJl(cid), avatar: '', group: String(g.id), text: '', t: d ? +d : 0, date: d ? fmtDate(d) : '' })
-      }
-    }
-    return out
+    } catch (e) {}
+    ;(c.characters || []).forEach(ch => { if (ch && ch.chat && +ch.date_last_chat > 0) { const d = new Date(+ch.date_last_chat); add({ file: noJl(ch.chat), avatar: ch.avatar, group: '', text: '', t: +d, date: fmtDate(d) }) } })
+    ;(c.groups || []).forEach(g => { if (g && g.chat_id && +g.date_last_chat > 0) { const d = new Date(+g.date_last_chat); add({ file: noJl(g.chat_id), avatar: '', group: String(g.id), text: '', t: +d, date: fmtDate(d) }) } })
+    return [...m.values()]
   }
   async function loadRec() {
     const my = ++recTok
-    const first = await fetchRecent(); if (my !== recTok) return
-    // 30 秒内读过全部的：直接合并上次的结果
-    if (recAll && Date.now() - recScanAt < 30000) { recs = recMerge(recAll, first); return renderRec() }
-    if (!recs.length) { recs = first; renderRec() }
-    const all = recMerge(first, await scanAll()); if (my !== recTok) return
-    recAll = all; recScanAt = Date.now()
-    recs = all; renderRec()
+    const list = await fetchRecent()
+    if (my !== recTok) return
+    recs = list; renderRec()
   }
 
-  // ---------- 6.2 列表：置顶的排前面，其余按时间，全部显示 ----------
+  // ---------- 6.2 列表：置顶的排前面，剩下的按时间补满，最多 RECENT_MAX 条 ----------
   function renderRec() {
     const box = side && $('.tsl-rec', side); if (!box) return
     const c = ctx() || {}, s = S()
     const pin = Array.isArray(s.recPin) ? s.recPin : [], hid = (s.recHide && typeof s.recHide === 'object') ? s.recHide : {}
     const ck = curKey(), seen = new Set()
-    const list = recs.filter(x => { const k = recKey(x); if (hid[k] || seen.has(k)) return false; seen.add(k); return true })
+    let list = recs.filter(x => { const k = recKey(x); if (hid[k] || seen.has(k)) return false; seen.add(k); return true })
     list.sort((a, b) => {
       const i = pin.indexOf(recKey(a)), j = pin.indexOf(recKey(b))
       if (i >= 0 || j >= 0) return (i < 0 ? 1e6 : i) - (j < 0 ? 1e6 : j)
       return b.t - a.t
     })
+    list = list.slice(0, RECENT_MAX)
     if (!list.length) { box.innerHTML = '<div class="tsl-empty">没有最近的聊天</div>'; return }
     box.innerHTML = list.map(x => {
       const k = recKey(x); let name = '', av = ''
@@ -11695,6 +11666,8 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   // ---------- 10.3 启动：等酒馆准备好再装载 ----------
   let tries = 0
   ;(function boot() {
+    if (W.__tsLeft?.destroy !== destroy) return
+    if (ctx()?.extensionSettings?.disabledExtensions?.includes("third-party/SillyTavern-Moli-Glass")) { destroy(); return }
     try {
       if (!D.body || !ctx()) { if (++tries < 40) setTimeout(boot, 500); return }
       setup()
@@ -11705,3 +11678,7 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   })()
 })()
 // —— 左侧边栏合并版结束 ——
+
+export function disableMoliGlass() {
+  try { window.__ts?.destroy() } finally { window.__tsLeft?.destroy() }
+}
