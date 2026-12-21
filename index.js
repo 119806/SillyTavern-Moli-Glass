@@ -496,8 +496,6 @@
   }
 })()
 
-
-/* ==================== 右侧边栏（原测试0.16） ==================== */
 /* 右侧边栏（整合版） */
 ;(function () {
   const W = (window.parent && window.parent !== window) ? window.parent : window
@@ -1284,8 +1282,14 @@ html.ts-on.ts-night body dialog.popup.tsk-pop{background:rgba(38,38,38,var(--ts-
   html.ts-on.ts-night body dialog.popup.tsk-pop{background:color-mix(in srgb,color-mix(in srgb,var(--notes-bg) 86%,#fff) calc(var(--ts-pa,1) * 100%),transparent)!important}
 }
 html.ts-on body dialog.popup.tsk-pop::backdrop{background:rgba(0,0,0,.3)}
-/* 弹窗里面：各块和各个扩展条目原来的底色、阴影去掉，只留一条细边框，透出弹窗的毛玻璃 */
-html.ts-on body dialog.popup.tsk-pop :is(.popup-body,.popup-content,.popup-controls,.extensions_info,.extension_block){background:transparent!important;box-shadow:none!important;border-color:var(--notes-line)!important}
+/* 弹窗里面：各块和每个扩展条目都不加框、不加底色，透出弹窗的毛玻璃；按下时整行浅浅高亮 */
+html.ts-on body dialog.popup.tsk-pop :is(.popup-body,.popup-content,.popup-controls,.extensions_info){background:transparent!important;box-shadow:none!important;border:none!important}
+html.ts-on body dialog.popup.tsk-pop .extension_block{background:none!important;border:none!important;box-shadow:none!important;outline:none!important;margin:0!important;padding:6px 4px!important;border-radius:10px!important}
+html.ts-on body dialog.popup.tsk-pop .extension_block:active{background:var(--ts-accent-soft)!important}
+/* 每个扩展后面的更新、移动、分支、删除按钮：只留图标，没有框；删除用红色 */
+html.ts-on body dialog.popup.tsk-pop .extension_block :is(.menu_button,button){background:none!important;border:none!important;box-shadow:none!important;min-width:0!important;padding:4px 6px!important;margin:0!important;color:var(--notes-text-secondary)!important}
+html.ts-on body dialog.popup.tsk-pop .extension_block :is(.menu_button,button):active{background:var(--ts-accent-soft)!important}
+html.ts-on body dialog.popup.tsk-pop .extension_block :is(.btn_delete,[class*="delete"]){color:var(--ts-bad)!important}
 
 /* ===== 2.17 预设和世界书的编辑页：条目、分组、预设设置折叠栏、缝预设 ===== */
 /* 条目：拖动、（分组时的勾选框）、名字、几个小图标、最右边的开关 */
@@ -1757,12 +1761,17 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     if (!ch) return null
     return { name: ch.name, key: ch.avatar, av: '/thumbnail?type=avatar&file=' + encodeURIComponent(ch.avatar) }
   }
-  // 用户头像：读当前生效的用户人设，读不到再看用户设定页里选中的那个
+  // 现在用的用户：先读酒馆自己记的（personas.js 里的 user_avatar，同名的用户也分得开），读不到再看用户设定页里选中的那个
+  // 按名字找放在最后：同名的两个用户会被认成同一个
+  let psMod = null
+  stMod('personas.js').then(m => { psMod = m }).catch(() => {})
   function userAvFile() {
     const c = ctx(); if (!c) return ''
     const pu = c.powerUserSettings || {}, ps = pu.personas || {}
-    const pick = [c.user_avatar, W.user_avatar]
+    const pick = []
+    try { if (psMod) pick.push(psMod.user_avatar) } catch (e) {}
     const sel = $('#user_avatar_block .avatar-container.selected'); if (sel) pick.push(sel.getAttribute('imgfile'))
+    pick.push(c.user_avatar, W.user_avatar)
     try { if (c.chatMetadata && c.chatMetadata.persona) pick.push(c.chatMetadata.persona) } catch (e) {}
     if (pu.default_persona) pick.push(pu.default_persona)
     const byName = Object.keys(ps).find(k => ps[k] === c.name1); if (byName) pick.push(byName)
@@ -2830,10 +2839,22 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
 
   // ---------- 11.2 筛选和删除 ----------
   const wtt = (t, k) => toast(t, k, { timeOut: 8000 })
+  // 一个角色的附加世界书：按角色文件名读酒馆世界书设置里的 charLore（同名角色也分得开）
+  // 读不到时才按名字问酒馆助手；有同名角色时按名字会读错，这时宁可不读
+  let wiMod = null
+  stMod('world-info.js').then(m => { wiMod = m }).catch(() => {})
+  function extraOf(ch) {
+    if (!ch || !ch.avatar) return []
+    const cl = wiMod && wiMod.world_info && wiMod.world_info.charLore
+    if (Array.isArray(cl)) { const e = cl.find(x => x && x.name === chFile(ch.avatar)); return e && Array.isArray(e.extraBooks) ? e.extraBooks.filter(Boolean) : [] }
+    const c = ctx(), same = ((c && c.characters) || []).filter(x => x && x.name === ch.name).length
+    if (same > 1) return []
+    try { const r = W.__moliTH.getCharWorldbookNames(ch.name); return ((r && r.additional) || []).filter(Boolean) } catch (e) { return [] }
+  }
   // 一个角色绑定的世界书：主世界书和附加世界书
   function wiBooksOf(ch) {
     const books = new Set(); const p = priOf(ch); if (p) books.add(p)
-    try { const r = W.__moliTH.getCharWorldbookNames(ch.name); ((r && r.additional) || []).forEach(n => n && books.add(n)) } catch (e) {}
+    extraOf(ch).forEach(n => books.add(n))
     return [...books]
   }
   // 筛掉不能删的：别的角色还在用的、全局启用中的。avs 是要删的角色，返回 { cand 可以删的, skip [[名字, 原因]] }
@@ -2843,9 +2864,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     try { global = TH.getGlobalWorldbookNames() || [] } catch (e) { global = $$('#world_info option:checked').map(o => o.textContent.trim()) }
     const others = ((c && c.characters) || []).filter(x => x && !gone.has(x.avatar))
     const used = new Set(others.map(priOf).filter(Boolean))
-    if (TH && typeof TH.getCharWorldbookNames === 'function') {
-      for (const x of others) { try { const r = TH.getCharWorldbookNames(x.name); ((r && r.additional) || []).forEach(n => n && used.add(n)) } catch (e) {} }
-    }
+    for (const x of others) extraOf(x).forEach(n => used.add(n))
     const cand = [], skip = []
     for (const b of new Set(books)) {
       if (used.has(b)) skip.push([b, '别的角色还在用'])
@@ -4875,7 +4894,8 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     if (!cur) return toast(pgK === 'char' ? '现在没有打开角色。长按卡片后点铅笔，可以编辑那一个' : '现在没有正在用的用户', 'info')
     pgEdit(cur)
   }
-  function pgBar() { const P = PG[pgK]; if (P) $('.tb', pgEl()).innerHTML = P.bar() }
+  // 搜索栏：画完以后，把其他插件加的按钮放在搜索框右边（17.9）
+  function pgBar() { const P = PG[pgK]; if (!P) return; const el = pgEl(); $('.tb', el).innerHTML = P.bar(); plMount(el, pgK) }
   function pgTagbar() { const P = PG[pgK]; if (P) $('.tagbar', pgEl()).innerHTML = P.tagbar ? P.tagbar() : '' }
   function pgList() {
     const P = PG[pgK]; if (!P) return
@@ -5531,6 +5551,65 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     const g = D.getElementById('tsp-ghost'); if (g) g.remove()
     if (peSt) { revoke(peSt.avUrl); revoke(peSt.sqUrl) }
     peSt = null; pgK = ''; pgTF.clear()
+  }
+
+  // ---------- 17.9 其他插件加的按钮：角色、用户、预设、世界书页面里，放在搜索栏右边，没有框 ----------
+  // 其他插件会往酒馆原来的面板里加按钮。这里按页面找到那几排按钮，去掉酒馆自带的，剩下的照着画一份，点一下就点原来的那个
+  // 酒馆自带的按钮按名单排除；有漏掉的，把它的 id 加进 PL_CORE
+  const PL_CORE = new Set([
+    // 角色
+    'rm_button_create', 'character_import_button', 'external_import_button', 'rm_button_group_chats', 'rm_button_characters', 'rm_button_selected_ch',
+    'rm_button_back', 'character_search_bar', 'character_sort_order', 'bulkEditButton', 'bulkSelectAllButton', 'bulkDeleteButton', 'charListGridToggle', 'character_import_file',
+    // 用户
+    'create_dummy_persona', 'personas_backup', 'personas_restore', 'personas_restore_input', 'persona_search_bar', 'persona_sort_order', 'persona_grid_toggle', 'avatar_upload_file',
+    // 预设
+    'settings_preset_openai', 'update_oai_preset', 'new_oai_preset', 'rename_oai_preset', 'import_oai_preset', 'export_oai_preset', 'delete_oai_preset', 'openai_preset_import_file',
+    // 世界书
+    'world_create_button', 'world_import_button', 'world_import_file', 'world_editor_select', 'world_popup_export', 'world_duplicate', 'world_popup_delete', 'world_popup_name_button',
+    'world_refresh', 'world_backfill_memos', 'world_apply_current_sorting', 'world_popup_new', 'world_info_sort_order', 'world_info_search',
+  ])
+  const pOf = s => { const e = $(s); return e ? e.parentElement : null }
+  const PL_HOST = {
+    char: () => [$('#rm_buttons_container'), $('#form_character_search_form')],
+    user: () => [pOf('#create_dummy_persona'), pOf('#persona_search_bar')],
+    preset: () => [pOf('#settings_preset_openai'), pOf('#import_oai_preset')],
+    wi: () => [pOf('#world_create_button'), pOf('#world_popup_export')],
+  }
+  const plCache = {}
+  function plFind(k) {
+    const f = PL_HOST[k]; if (!f) return []
+    const out = [], seen = new Set()
+    for (const h of f()) {
+      if (!h || seen.has(h)) continue
+      seen.add(h)
+      for (const el of h.children) {
+        if (PL_CORE.has(el.id) || /^ts/.test(el.id || '') || /^(INPUT|SELECT|TEXTAREA|LABEL|SCRIPT|STYLE|HR|BR)$/.test(el.tagName) || !shown(el)) continue
+        if ([...el.attributes].some(a => a.name.startsWith('data-preset-manager'))) continue
+        if (el.querySelector('input, select, textarea')) continue
+        if (!(el.matches('[class*="fa-"], .menu_button, .menu_button_icon, button, [role="button"]') || el.querySelector('[class*="fa-"], img, svg'))) continue
+        out.push(el)
+      }
+    }
+    return out
+  }
+  // 画在页面的搜索栏（.tb）里，紧跟在搜索框后面；每次重画搜索栏后调用
+  function plMount(el, k) {
+    const tb = el && $('.tb', el); if (!tb) return
+    $$('[data-plx]', tb).forEach(x => x.remove())
+    const list = plCache[k] = plFind(k); if (!list.length) return
+    const html = list.map((x, i) => `<button type="button" class="ib pl" data-plx="${k}:${i}" title="${esc(x.title || x.getAttribute('aria-label') || tx(x) || '插件')}">${btnIco(x)}</button>`).join('')
+    const q = $('input[type="search"]', tb)
+    if (q) q.insertAdjacentHTML('afterend', html); else tb.insertAdjacentHTML('afterbegin', html)
+    // 点击：拦在页面自己的点击处理前面，转给原来的按钮
+    if (!el.__pl) {
+      el.__pl = 1
+      el.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('[data-plx]'); if (!b) return
+        e.stopPropagation()
+        const [kk, i] = b.dataset.plx.split(':'), x = (plCache[kk] || [])[+i]
+        if (x && x.isConnected) x.click(); else toast('这个按钮已经不在了，关掉页面再打开试试', 'warning')
+      }, true)
+    }
   }
 
   // ==================== 18. 角色：列表和编辑页 ====================
@@ -6795,8 +6874,9 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
   function bgBar() {
     const el = bgEl(), b = el && $('.tb', el); if (!b) return
     el.classList.toggle('multi', bMulti)
+    const down = P2().bsort === -1
     b.innerHTML = `<input type="search" class="fi" placeholder="搜索图片名" value="${esc(bq)}">
-      <button type="button" class="ib" data-pa="sort" title="切换排序"><span>${P2().bsort === -1 ? '新→旧' : '旧→新'}</span></button>
+      <button type="button" class="ib" data-pa="sort" title="${down ? '现在新的在前，点一下换成旧的在前' : '现在旧的在前，点一下换成新的在前'}">${sortIco(down)}</button>
       <button type="button" class="ib${bMulti ? ' on' : ''}" data-pa="multi" title="多选"><i class="fa-solid fa-list-check"></i></button>
       <button type="button" class="ib del bad" data-pa="mdel" title="删除选中的"><i class="fa-solid fa-trash-can"></i></button>
       <button type="button" class="ib add" data-pa="add" title="上传图片"><i class="fa-solid fa-plus"></i></button>`
@@ -6901,15 +6981,26 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     toast(up ? `更新了 ${up} 个扩展，刷新页面后生效` : '所有扩展都是最新的', up ? 'success' : 'info', { timeOut: 8000 })
     if (fail.length) toast('以下扩展没能更新：' + fail.join('、'), 'error', { timeOut: 8000 })
   }
+  // 本地记的这个扩展的顺序和隐藏一起去掉
+  function exForget(key) {
+    const s = P2(); delete s.extHide[key]
+    s.extOrd = s.extOrd.filter(k => k !== key); save()
+  }
+  // 删除：删成功后，本地记录一起清掉，设置区马上从页面上去掉（不会再被搬回酒馆原来的位置）
   async function exDel(x) {
     const m = await exMatch(x.name)
-    if (!m) return toast('这是酒馆自带的扩展，或者没找到它的文件夹，只能隐藏。要删除请到酒馆的「管理扩展」里', 'warning', { timeOut: 8000 })
-    const r = await ask({ title: '删除扩展', info: `要删除「${x.name}」（文件夹 ${m.name}）。删除后无法恢复，刷新页面后生效。`, no: '保留' })
+    if (!m) return toast('这是酒馆自带的扩展，或者没找到它的文件夹，只能隐藏。要删除请到酒馆的「管理扩展程序」里', 'warning', { timeOut: 8000 })
+    const r = await ask({ title: '删除扩展', info: `要删除「${x.name}」（文件夹 ${m.name}）。删除后无法恢复，刷新页面后这个扩展的功能才会完全停掉。`, no: '保留' })
     if (!r) return
-    await post('/api/extensions/delete', { extensionName: m.name, global: m.global })
+    try { await post('/api/extensions/delete', { extensionName: m.name, global: m.global }) }
+    catch (e) { return toast('删除失败：' + why(e) + (m.global ? '。这是给所有用户装的扩展，可能要用管理员账号删除' : ''), 'error', { timeOut: 10000 }) }
     exInfo = null
-    P2().extHide[x.key] = 1; save()
-    exPaint(); toast('已删除，刷新页面后生效', 'success')
+    exForget(x.key)
+    exList = exList.filter(y => y !== x)
+    const mk = x.el.__tsm; if (mk) mk.remove(); delete x.el.__tsm
+    const mv = moved.tsk; if (mv) { const i = mv.indexOf(x.el); if (i >= 0) mv.splice(i, 1) }
+    x.el.remove()
+    exPaint(); toast('已删除，刷新页面后完全生效', 'success')
   }
 
   // ---------- 24.2 列表 ----------
@@ -6956,6 +7047,15 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       }
     }
   }
+  // 已经不在的扩展（比如在「管理扩展程序」里删掉的）：本地记的顺序和隐藏一起去掉，免得留下记录
+  // 一个扩展都没读到时不清，免得酒馆还没加载完就把记录全清掉
+  function exPrune() {
+    if (!exList.length) return
+    const keys = new Set(exList.map(x => x.key)), s = P2()
+    const ord = s.extOrd.filter(k => keys.has(k)), gone = Object.keys(s.extHide).filter(k => !keys.has(k))
+    if (ord.length === s.extOrd.length && !gone.length) return
+    s.extOrd = ord; gone.forEach(k => { delete s.extHide[k] }); save()
+  }
   // 管理扩展程序：点酒馆原来的按钮；新弹出的窗口标上 tsk-pop，换成和右侧边栏一样的毛玻璃（见 2.16）
   let exPopT = 0
   function exManage() {
@@ -6982,6 +7082,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       // 列表带 nat 类：扩展自己的按钮、条目去掉外框，开关放到最右边（见 2.10）
       $('.bd', el).innerHTML = '<div class="tsk-hold"></div><div class="lst nat" data-el></div>'
       exCollect($('.tsk-hold', el))
+      exPrune()
       exPaint()
     },
     async click(t) {
@@ -7312,12 +7413,14 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     lyOpen(el, ylClose)
   }
   function ylClose() { clearInterval(ylWT); lyClose(ylEl()) }
+  // 搜索栏：画完以后，把其他插件加的按钮放在搜索框右边（17.9）
   function ylBar() {
     const el = ylEl(); el.classList.toggle('multi', ylMulti)
     $('.tb', el).innerHTML = `<input type="search" class="fi" placeholder="搜索预设" value="${esc(ylQ)}">
       <button type="button" class="ib${ylMulti ? ' on' : ''}" data-la="multi" title="多选"><i class="fa-solid fa-list-check"></i></button>
       <button type="button" class="ib del bad" data-la="mdel" title="删除选中的"><i class="fa-solid fa-trash-can"></i></button>
       <button type="button" class="ib add" data-la="add" title="新建或导入预设"><i class="fa-solid fa-plus"></i></button>`
+    plMount(el, 'preset')
   }
   // 标签栏：点标签筛选（可以多选，挂了任意一个就显示）
   function ylTagPaint() { const b = $('[data-tb]', ylEl()); if (b) b.innerHTML = yTagHtml(P3().tags, t => ylTF.has(t), 'lt', ylTM) }
@@ -7411,7 +7514,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     ys = st
     if (!yTold) {
       yTold = true
-      toast(`分组存在预设的 extensions.${GP} 里，读写走${st.route === 'th' ? '本扩展内置的预设转换（酒馆原生接口）' : '酒馆的预设管理器（getPresetManager）'}，本地另存一份备份。`
+      toast(`分组存在预设的 extensions.${GP} 里，读写走${st.route === 'th' ? '酒馆助手的 getPreset / replacePreset' : '酒馆的预设管理器（getPresetManager）'}，本地另存一份备份。`
         + (bb ? '检测到柏宝箱，分组开关由柏宝箱处理。' : '没检测到柏宝箱，关掉分组会把组里的条目一起关掉。'), 'info', { timeOut: 10000 })
     }
     if (st.g.src === 'old') toast('读到旧版的 entryGrouping 分组，保存后会存成柏宝箱的格式', 'info', { timeOut: 8000 })
@@ -7976,7 +8079,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
   }
   // 侧边栏的「预设」：只支持聊天补全的预设；现在是文本补全时，先切过去，等酒馆换好预设列表再打开
   OPEN.preset = async () => {
-    if (!hasTHp()) return toast('预设接口没有准备好，请刷新页面再试', 'warning', { timeOut: 8000 })
+    if (!hasTHp()) return toast('预设页需要酒馆助手的预设接口：请打开酒馆助手，或者更新到新版本', 'warning', { timeOut: 8000 })
     if (mainApi() !== 'openai') { if (!useCC()) return toast('没能切到聊天补全，请在 API 面板里手动切换', 'warning'); await wait(400) }
     ylOpen()
   }
@@ -8131,6 +8234,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     lyOpen(el, bkClose)
   }
   function bkClose() { clearInterval(bkWT); lyClose(bkEl()) }
+  // 搜索栏：画完以后，把其他插件加的按钮放在搜索框右边（17.9）
   function bkBar() {
     const el = bkEl(); el.classList.toggle('multi', bkMulti)
     $('.tb', el).innerHTML = `<input type="search" class="fi" placeholder="搜索世界书" value="${esc(bkQ)}">
@@ -8138,6 +8242,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       <button type="button" class="ib${bkMulti ? ' on' : ''}" data-la="multi" title="多选"><i class="fa-solid fa-list-check"></i></button>
       <button type="button" class="ib del bad" data-la="mdel" title="删除选中的"><i class="fa-solid fa-trash-can"></i></button>
       <button type="button" class="ib add" data-la="add" title="新建或导入世界书"><i class="fa-solid fa-plus"></i></button>`
+    plMount(el, 'wi')
   }
   // 以前最上面那一块已经并进列表；留着这个名字，别处调用时不出错
   function bkGl() {}
@@ -8500,7 +8605,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     else if (f === 'pout') e.recursion.prevent_outgoing = t.checked
     bpS.dirty = true
   }
-  OPEN.wi = () => { if (!hasTHb()) return toast('世界书接口没有准备好，请刷新页面再试', 'warning', { timeOut: 8000 }); bkOpen() }
+  OPEN.wi = () => { if (!hasTHb()) return toast('世界书页需要酒馆助手的世界书接口：请打开酒馆助手，或者更新到新版本', 'warning', { timeOut: 8000 }); bkOpen() }
   function bkOff() { clearInterval(bkWT); clearTimeout(beTokT); clearTimeout(bpT); bs = null; bpS = null }
 
   // ==================== 29. 聊天：长按菜单和多选 ====================
@@ -8514,7 +8619,34 @@ html.tsm-multi body #ts-btn::before{content:'';display:block;width:15px;height:1
 html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!important}
 /* 首页第一次读聊天列表时显示「读取中」 */
 #tsm-home .hld{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 4px;font-size:var(--ts-fn);color:var(--notes-text-tertiary)}
+/* 首页搜索框那一行：搜索框加右边的排序按钮 */
+html.ts-on body #tsm-home .hqr{flex:none;display:flex;align-items:center;gap:6px;min-width:0}
+html.ts-on body #tsm-home .hqr .hq{flex:1 1 auto;width:auto;min-width:0}
+#tsm-home .hsort{flex:none;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:10px;cursor:pointer;color:var(--notes-text-secondary)}
+#tsm-home .hsort:active{background:var(--ts-accent-soft)}
+/* 排序图标：一上一下两个箭头，亮的那个是现在的方向（↓ 新的在前，↑ 旧的在前） */
+:is(.tsw,#tsm-home) .sa{display:inline-flex;align-items:center;gap:1px}
+:is(.tsw,#tsm-home) .sa i{font-size:11px;opacity:.35;transition:opacity .2s,color .2s}
+:is(.tsw,#tsm-home) .sa i.on{opacity:1;color:var(--ts-accent)!important}
+/* 滑动聊天区到头时，不带着整个页面一起滚（见 30.4）；页面最顶上的下拉刷新也会一起关掉 */
+html.ts-on,html.ts-on body{overscroll-behavior:none!important}
+html.ts-on body #chat{overscroll-behavior:contain!important}
+/* 输入框只有一行字时上下居中（见 30.4）：上下内边距由脚本算好写进 --ts-pv
+   盒模型不是 border-box 的输入框，内容区的高度也换成一行（--ts-ch），总高度不变 */
+html.ts-on body :is(#send_form,.tsw,#ts-cf,#tsl-side,#tsl-pg,#tsl-card) textarea.ts-one{padding-top:var(--ts-pv)!important;padding-bottom:var(--ts-pv)!important}
+html.ts-on body :is(#send_form,.tsw,#ts-cf,#tsl-side,#tsl-pg,#tsl-card) textarea.ts-one.ts-cb{min-height:var(--ts-ch)!important;height:var(--ts-ch)!important}
+/* 输入框那一排（加号、输入框、右边的按钮）：一行字时上下居中对齐；多行时按钮留在最下面 */
+html.ts-on body #nonQRFormItems{display:flex!important;align-items:flex-end!important}
+html.ts-on body #nonQRFormItems:has(>#send_textarea.ts-one){align-items:center!important}
+html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:auto!important}
+/* 其他插件加在角色、用户、预设、世界书页面里的按钮（见 17.9）：放在搜索栏右边，没有框 */
+.tsw .tb .ib.pl .ico{display:flex;align-items:center;justify-content:center}
+.tsw .tb .ib.pl .ico :is(img,svg){max-width:16px;max-height:16px}
 `
+  // 排序图标（首页、背景页共用）：desc 为真时 ↓ 亮（新的在前），否则 ↑ 亮（旧的在前）
+  function sortIco(desc) {
+    return `<span class="sa"><i class="fa-solid fa-arrow-up${desc ? '' : ' on'}"></i><i class="fa-solid fa-arrow-down${desc ? ' on' : ''}"></i></span>`
+  }
 
   // ---------- 29.2 菜单里的按钮 ----------
   // 第一排：插件的按钮、复制、改写、重写（只在最后一条 AI 消息上有）、分支、删除、隐藏、多选、更多
@@ -8879,11 +9011,84 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     if (bar && bar.nextElementSibling !== sf) sf.before(bar)
   }
 
+  // ---------- 30.4 输入框：只有一行字时上下居中，多行时从顶上开始；页面本身不跟着聊天区滚；输入助手的快捷标签什么时候显示（第 32.1 节调用） ----------
+  // 只管不太高的输入框（最小高度不到三行）：大的文本框一行字放在正中间反而奇怪
+  // 在输入事件的捕获阶段先算好：酒馆自己调整聊天输入框高度时，量到的已经是居中后的样子，不会越撑越高
+  const TA_SEL = '#send_form textarea, .tsw textarea, #ts-cf textarea, #tsl-side textarea, #tsl-pg textarea, #tsl-card textarea'
+  function taFit(ta) {
+    if (!ta || ta.tagName !== 'TEXTAREA' || !ta.isConnected || ta.offsetParent === null || !ta.matches(TA_SEL)) return
+    ta.classList.remove('ts-one', 'ts-cb')
+    const cs = W.getComputedStyle(ta), cb = cs.boxSizing !== 'border-box'
+    const fs = parseFloat(cs.fontSize) || 14, lh = parseFloat(cs.lineHeight) || fs * 1.35
+    const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0
+    const bd = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)
+    const mh = parseFloat(cs.minHeight) || 0
+    // 去掉边框以后的高度（含内边距）
+    const inner = mh > 0 ? (cb ? mh + pt + pb : mh - bd) : ta.clientHeight
+    if (!inner || inner >= lh * 3) return
+    // 量有几行：把高度和最小高度都临时压到 0，读出内容实际要多高，再还原
+    const keep = ['height', 'min-height'].map(p => [p, ta.style.getPropertyValue(p), ta.style.getPropertyPriority(p)])
+    ta.style.setProperty('height', '0px', 'important'); ta.style.setProperty('min-height', '0px', 'important')
+    const sh = ta.scrollHeight
+    keep.forEach(([p, v, pr]) => { if (v) ta.style.setProperty(p, v, pr); else ta.style.removeProperty(p) })
+    if (sh - pt - pb > lh * 1.4) return
+    ta.style.setProperty('--ts-pv', Math.max(0, (inner - lh) / 2).toFixed(1) + 'px')
+    ta.style.setProperty('--ts-ch', lh.toFixed(1) + 'px')
+    ta.classList.add('ts-one')
+    if (cb) ta.classList.add('ts-cb')
+  }
+  const taAll = el => $$('textarea', el).forEach(taFit)
+  // 页面本身不应该滚动：滑动聊天区到头时，浏览器有时会把整个页面带着挪一点，这里挪回原位
+  // 正在打字时不管：手机键盘弹出时，浏览器要挪页面让输入框露出来
+  function pageStay() {
+    const a = D.activeElement
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return
+    if (W.scrollX || W.scrollY) W.scrollTo(0, 0)
+    for (const el of [D.scrollingElement, D.body, $('#sheld')]) if (el && (el.scrollTop || el.scrollLeft)) { el.scrollTop = 0; el.scrollLeft = 0 }
+  }
+  // 输入助手的快捷标签（美化 CSS 9.7）：html 上加 tsm-qr 时显示
+  // 点输入框、输入框获得焦点、手机上点输入区任何地方：显示；点加号、点输入区外面：收起
+  // 点快捷标签本身、输入助手弹出的菜单：不收起
+  const QR_KEEP = '#form_sheld, #qr--bar, [id*="input_helper"], [id*="input-helper"], [class*="input-helper"], [class*="input_helper"], [class*="qr--"]'
+  const qrOn = v => root.classList.toggle('tsm-qr', !!v)
+  function taMount() {
+    const soon = () => W.requestAnimationFrame(() => taAll())
+    fOn(D, 'input', e => taFit(e.target), true)
+    fOn(D, 'focusin', e => {
+      taFit(e.target)
+      if (e.target && e.target.id === 'send_textarea') qrOn(true)
+    }, true)
+    fOn(D, 'pointerdown', e => {
+      const t = e.target; if (!t || !t.closest) return
+      if (t.closest('#tsm-plus')) return qrOn(false)
+      if (t.closest('#send_form')) return qrOn(true)
+      if (!t.closest(QR_KEEP)) qrOn(false)
+    }, true)
+    fOffs.push(() => qrOn(false))
+    // 页面推下来的动画播完：里面的输入框都算一遍
+    fOn(D, 'animationend', e => { const t = e.target; if (t && t.classList && t.classList.contains('tsw')) taAll(t) }, true)
+    fOn(W, 'resize', soon)
+    fOn(W, 'scroll', pageStay, { passive: true })
+    fOn(D, 'scroll', e => { const t = e.target; if (t === D || t === D.body || t === D.documentElement || (t && t.id === 'sheld')) pageStay() }, { capture: true, passive: true })
+    soon(); setTimeout(soon, 1500)
+    // 发完消息、换了聊天：酒馆直接清空输入框，不会发出输入事件，这里再算一次；换了聊天时快捷标签先收起
+    const c = ctx(), es0 = c && c.eventSource, et = (c && c.eventTypes) || {}
+    if (!es0) return
+    for (const k of ['MESSAGE_SENT', 'CHAT_CHANGED', 'GENERATION_ENDED']) {
+      if (!et[k]) continue
+      const f = () => { if (k === 'CHAT_CHANGED') qrOn(false); setTimeout(soon, 50) }
+      es0.on(et[k], f); fOffs.push(() => { try { es0.removeListener(et[k], f) } catch (e) {} })
+    }
+  }
+
   // ==================== 31. 聊天：首页（最近聊天、搜索、历史聊天），以及聊天部分的装载和卸下 ====================
   // ---------- 31.1 读取聊天：只列出聊过天的；从首页删掉的不显示，之后有了新消息再出现 ----------
   // hmRows 是 null 时还没读过，首页显示「读取中」；读过以后再回到首页，先显示上次的列表，读完再更新
+  // 先用酒馆的「最近聊天」接口马上显示（有的版本只返回几条），再把每个角色的全部聊天读出来补齐
   let home = null, hmRows = null, hmT = 0, hmTok = 0, hmMo = null, hmQ = ''
   const RECENT_N = 3   // 最近聊天显示几个
+  // 历史聊天的排序：-1 新的在前（默认），1 旧的在前
+  const hmDir = () => P5().hsort === 1 ? 1 : -1
   // 时间：今天显示时分，今年显示月日，更早显示年月日
   function fmtT(t) {
     if (!t) return ''
@@ -8893,24 +9098,71 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     return d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate()
   }
   const plain = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+  const hmJl = f => /\.jsonl$/.test(f) ? f : f + '.jsonl'
   // 从首页删掉的聊天：记下删掉的时间，聊天文件不动
   function hmHid() { const s = P5(); if (!s.hide || typeof s.hide !== 'object') s.hide = {}; return s.hide }
-  async function hmLoad() {
-    const my = ++hmTok, out = []
+  // 合并：同一个聊天只留一条，时间取新的，内容有就用
+  function hmMerge(a, b) {
+    const m = new Map(a.map(x => [x.key, x]))
+    for (const x of b) {
+      const o = m.get(x.key)
+      m.set(x.key, o ? Object.assign({}, o, { t: Math.max(o.t || 0, x.t || 0), mes: x.mes || o.mes }) : x)
+    }
+    return [...m.values()]
+  }
+  async function hmRecent() {
+    const out = []
     try {
       const r = await post('/api/chats/recent', { max: 1000 })
       let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
       for (const x of j) {
         if (!x || !x.file_name || !(x.avatar || x.group)) continue
-        const g = x.group ? String(x.group) : ''
-        out.push({ key: (g ? 'g:' + g : 'c:' + x.avatar) + '|' + x.file_name, who: g ? 'g:' + g : 'c:' + x.avatar, group: g, avatar: g ? '' : String(x.avatar),
-          file: String(x.file_name), t: tsTime(x.last_mes), mes: plain(x.mes || x.last_message) })
+        const g = x.group ? String(x.group) : '', f = hmJl(String(x.file_name))
+        out.push({ key: (g ? 'g:' + g : 'c:' + x.avatar) + '|' + f, who: g ? 'g:' + g : 'c:' + x.avatar, group: g, avatar: g ? '' : String(x.avatar),
+          file: f, t: tsTime(x.last_mes), mes: plain(x.mes || x.last_message) })
       }
-    } catch (e) { console.warn('[侧边栏] 读聊天列表失败', e) }
-    if (my === hmTok) { hmRows = out; hmPaint() }
+    } catch (e) { console.warn('[侧边栏] 读最近聊天失败', e) }
+    return out
+  }
+  // 每个角色的全部聊天：一次读 6 个角色；群聊按群里记的聊天列表补上
+  async function hmScan() {
+    const c = ctx() || {}, list = (c.characters || []).filter(ch => ch && ch.avatar), out = []
+    let i = 0
+    const work = async () => {
+      while (i < list.length) {
+        const ch = list[i++]
+        try {
+          const r = await post('/api/characters/chats', { avatar_url: ch.avatar })
+          let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
+          for (const x of j) {
+            if (!x || !x.file_name) continue
+            const f = hmJl(String(x.file_name))
+            out.push({ key: 'c:' + ch.avatar + '|' + f, who: 'c:' + ch.avatar, group: '', avatar: ch.avatar, file: f, t: tsTime(x.last_mes), mes: plain(x.mes) })
+          }
+        } catch (e) {}
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(6, list.length) }, work))
+    for (const g of (c.groups || [])) {
+      if (!g || !g.id) continue
+      const id = String(g.id)
+      for (const cid of (Array.isArray(g.chats) ? g.chats : [])) {
+        const f = hmJl(String(cid))
+        out.push({ key: 'g:' + id + '|' + f, who: 'g:' + id, group: id, avatar: '', file: f, t: String(cid) === String(g.chat_id) ? (+g.date_last_chat || 0) : 0, mes: '' })
+      }
+    }
+    return out
+  }
+  async function hmLoad() {
+    const my = ++hmTok
+    const rows = await hmRecent(); if (my !== hmTok) return
+    // 第一次：接口读到的先显示出来
+    if (hmRows === null && rows.length) { hmRows = rows; hmPaint() }
+    const all = hmMerge(rows, await hmScan()); if (my !== hmTok) return
+    hmRows = all; hmPaint()
   }
 
-  // ---------- 31.2 画出来：最近聊天是最近 3 个聊天对象的大图；下面的面板里是搜索框和全部聊天，置顶的排在最前，其余按时间排 ----------
+  // ---------- 31.2 画出来：最近聊天是最近 3 个聊天对象的大图；下面的面板里是搜索框、排序按钮和全部聊天，置顶的排在最前，其余按时间排 ----------
   function hmInfo(r) {
     const c = ctx()
     if (r.group) { const g = (c.groups || []).find(x => String(x.id) === r.group); return { name: g ? g.name : '群聊', av: '', big: '' } }
@@ -8921,6 +9173,9 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
   const hmVisible = r => { const h = hmHid()[r.key]; return !h || r.t > h }
   function hmPaint() {
     if (!home) return
+    // 排序按钮：亮的箭头是现在的方向
+    const so = $('[data-hsort]', home)
+    if (so) { const d = hmDir() < 0; so.innerHTML = sortIco(d); so.title = d ? '现在新的在前，点一下换成旧的在前' : '现在旧的在前，点一下换成新的在前' }
     // 还没读过：两处都显示读取中
     if (hmRows === null) {
       const ld = '<div class="hld"><i class="fa-solid fa-spinner fa-spin"></i>读取中…</div>'
@@ -8928,18 +9183,18 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
       $('[data-hr]', home).innerHTML = ld; $('[data-hl]', home).innerHTML = ld
       return
     }
-    const pin = P5().pin, rows = hmRows.filter(hmVisible).map(r => Object.assign({}, r, hmInfo(r)))
-    // 最近聊天：每个聊天对象只取最近的那一条
+    const pin = P5().pin, dir = hmDir(), rows = hmRows.filter(hmVisible).map(r => Object.assign({}, r, hmInfo(r)))
+    // 最近聊天：每个聊天对象只取最近的那一条，不受排序影响
     const seen = new Set(), rec = []
     for (const r of rows.slice().sort((a, b) => b.t - a.t)) {
       if (seen.has(r.who)) continue
       seen.add(r.who); rec.push(r)
       if (rec.length >= RECENT_N) break
     }
-    // 历史聊天：按名字和最近一条内容搜索
+    // 历史聊天：按名字和最近一条内容搜索；置顶的在最前，其余按排序按钮的方向
     const q = hmQ.trim().toLowerCase()
     const his = rows.filter(r => !q || (r.name + ' ' + r.mes).toLowerCase().includes(q))
-      .sort((a, b) => (!!pin[b.key] - !!pin[a.key]) || (b.t - a.t) || a.name.localeCompare(b.name, 'zh'))
+      .sort((a, b) => (!!pin[b.key] - !!pin[a.key]) || dir * ((a.t || 0) - (b.t || 0)) || a.name.localeCompare(b.name, 'zh'))
     const icon = r => `<i class="fa-solid ${r.group ? 'fa-users' : 'fa-user'}"></i>`
     home.classList.toggle('nr', !rec.length)
     $('[data-hr]', home).innerHTML = rec.map(r => `<div class="rc" data-k="${esc(r.key)}" title="${esc(r.name)}">
@@ -8954,7 +9209,7 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
       || `<div class="empty">${q ? '没有符合的聊天' : '还没有聊天'}</div>`
   }
 
-  // ---------- 31.3 打开、置顶、从列表中删除；什么时候显示首页 ----------
+  // ---------- 31.3 打开、置顶、从列表中删除、排序；什么时候显示首页 ----------
   async function hmOpen(r) {
     if (r.group) return ctx().openGroupChat(r.group, r.file.replace(/\.jsonl$/, ''))
     return openChat(r.avatar, r.file)
@@ -8967,9 +9222,12 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     hmPaint()
   }
   function hmClick(e) {
-    const row = e.target.closest && e.target.closest('[data-k]'); if (!row) return
+    const t = e.target; if (!t || !t.closest) return
+    // 排序按钮：新的在前 / 旧的在前
+    if (t.closest('[data-hsort]')) { const s = P5(); s.hsort = hmDir() < 0 ? 1 : -1; save(); return hmPaint() }
+    const row = t.closest('[data-k]'); if (!row) return
     const r = (hmRows || []).find(x => x.key === row.dataset.k); if (!r) return
-    const a = e.target.closest('[data-ha]')
+    const a = t.closest('[data-ha]')
     if (a && a.dataset.ha === 'pin') { const s = P5(); if (s.pin[r.key]) delete s.pin[r.key]; else s.pin[r.key] = 1; save(); return hmPaint() }
     if (a && a.dataset.ha === 'del') return hmHide(r)
     hmOpen(r).catch(er => toast('打开失败：' + why(er), 'error'))
@@ -8986,7 +9244,7 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     if (!home) {
       home = D.createElement('div'); home.id = 'tsm-home'; hmQ = ''
       home.innerHTML = `<div class="hh"><b>信息</b></div><b class="hc">最近聊天</b><div class="rcs" data-hr></div>
-        <div class="hp"><input type="search" class="hq" placeholder="搜索名字或聊天内容">
+        <div class="hp"><div class="hqr"><input type="search" class="hq" placeholder="搜索名字或聊天内容"><span class="hsort" data-hsort></span></div>
           <div class="hlw"><div class="hl" data-hl></div><div class="hft"></div><div class="hfb"></div></div></div>`
       home.addEventListener('click', hmClick)
       home.addEventListener('input', e => { if (e.target.matches('.hq')) { hmQ = e.target.value; hmPaint() } })
@@ -9096,7 +9354,7 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     rootMo = new W.MutationObserver(fxSync)
     rootMo.observe(root, { attributes: true, attributeFilter: ['class'] })
     bindNav(); sqStart()
-    tkMount(); tyMount(); chMount(); lkMount()
+    tkMount(); tyMount(); chMount(); lkMount(); taMount()
     ldSoon()
   }
 
@@ -9211,15 +9469,13 @@ html.tsm-on #chat :is(.mes:has(.welcomePanel),.welcomePanel){display:none!import
     if (!live) return
     const old = ['__tsSide', '__tsP2', '__tsP3', '__tsP4', '__tsP5', '__tsAqs'].filter(k => W[k])
     const stay = { timeOut: 0, extendedTimeOut: 0 }
-    if (old.length) return toast('旧的侧边栏脚本还开着，会和整合版抢同一个按钮。请关掉旧的酒馆助手脚本（测试0.16 / 测试0.15 等旧版 / 脚本 1～5），再刷新页面', 'warning', stay)
+    if (old.length) return toast('旧的侧边栏脚本还开着，会和整合版抢同一个按钮。请在酒馆助手里关掉旧的脚本 1～5，再刷新页面', 'warning', stay)
     if (btn) syncBtn()
     if (!btn || !btn.isConnected || !btn.firstElementChild) toast('右上角的按钮没有显示出来，请刷新页面', 'warning', stay)
   }
 })()
 // —— 右侧边栏（整合版）结束 ——
 
-
-/* ==================== 左侧边栏（原 V.1.1-左侧边栏） ==================== */
 /* 左侧边栏（合并版）：侧边栏框架、搜索聊天、新建、最近聊天、音乐播放器、歌词、羁绊小票机、导入 */
 ;(function () {
   const W = (window.parent && window.parent !== window) ? window.parent : window
@@ -9301,6 +9557,8 @@ mark.tsl-mk,#tsl-pg mark{background:var(--ts-q,rgba(255,210,120,.45))!important;
   backdrop-filter:blur(15px)!important;-webkit-backdrop-filter:blur(15px)!important;
   border:1px solid rgba(var(--ts-accent-rgb,128,128,128),.28)!important;box-shadow:0 4px 16px var(--ts-shadow,rgba(0,0,0,.3))!important;color:var(--notes-text-primary)!important}
 #tsl-btn svg{width:15px!important;height:15px!important;display:block!important}
+/* 右侧边栏「设置」里的「隐藏角落按钮」：左上角这个也一起隐藏，看不见，照样能点 */
+html.ts-on.ts-nobtn body #tsl-btn{opacity:0!important;box-shadow:none!important;border-color:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 
 /* ===== 2.3 侧边栏和弹出页面共用的底色：透明、模糊和侧边栏一致 ===== */
 #tsl-side,#tsl-pg,#tsl-card,#tsl-io{background:rgba(var(--ts-bg-rgb,14,14,14),var(--tsl-a))!important;
@@ -9333,13 +9591,12 @@ html.tsl-open #tsl-side{transform:none!important}
 #tsl-side .tsl-scroll::after{content:'';display:block;height:calc(32px + env(safe-area-inset-bottom,0px))}
 #tsl-side .tsl-sep{height:1px;margin:10px 2px 14px;transform:scaleY(.5);background:linear-gradient(90deg,transparent,var(--ts-dash,rgba(128,128,128,.6)) 25%,var(--ts-dash,rgba(128,128,128,.6)) 75%,transparent)}
 
-/* ===== 2.5 顶部四个按钮：搜索、羁绊、新建、导入；图标没有底色，用主题色 ===== */
+/* ===== 2.5 顶部四个按钮：搜索、羁绊、新建、导入 ===== */
 #tsl-side .tsl-acts{display:flex;justify-content:space-around;padding:2px 0 4px}
 #tsl-side .tsl-act{display:flex!important;flex-direction:column;align-items:center;gap:6px;padding:0!important;border:none!important;background:none!important;cursor:pointer;
   color:var(--notes-text-secondary)!important;font-size:calc(11px * var(--tsl-f))!important}
-#tsl-side .tsl-act i{width:32px;height:28px;display:flex;align-items:center;justify-content:center;background:none!important;border-radius:0;
-  color:var(--ts-accent,var(--notes-text-primary))!important;font-size:20px;transition:opacity .15s,transform .15s}
-#tsl-side .tsl-act:active i{opacity:.6;transform:scale(.92)}
+#tsl-side .tsl-act i{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--notes-bg-tertiary);color:var(--notes-text-primary);font-size:16px;transition:background .15s}
+#tsl-side .tsl-act:active i{background:var(--ts-accent-soft)}
 
 /* ===== 2.6 搜索页：贴着屏幕顶部推下来 ===== */
 #tsl-pg{position:fixed!important;top:0!important;left:0!important;right:0!important;z-index:4002!important;display:none;flex-direction:column;box-sizing:border-box;
@@ -10044,56 +10301,93 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   }
 
   // ==================== 6. 最近聊天 ====================
-  // ---------- 6.1 读取：所有角色里最近的聊天 ----------
-  let recs = [], recTok = 0
+  // ---------- 6.1 读取：所有角色里的聊天 ----------
+  // 先用酒馆的「最近聊天」接口马上显示（有的版本只返回几条），再把每个角色的全部聊天读出来补齐；30 秒内重复打开不再读
+  let recs = [], recTok = 0, recScanAt = 0, recAll = null
   const recKey = x => (x.group ? 'g:' + x.group : x.avatar) + '|' + x.file
+  const noJl = f => String(f).replace(/\.jsonl$/, '')
+  function recMerge(a, b) {
+    const m = new Map(a.map(x => [recKey(x), x]))
+    for (const x of b) {
+      const k = recKey(x), o = m.get(k)
+      if (!o) { m.set(k, x); continue }
+      const t = Math.max(o.t || 0, x.t || 0)
+      m.set(k, Object.assign({}, o, { t, date: t ? fmtDate(new Date(t)) : '', text: x.text || o.text }))
+    }
+    return [...m.values()]
+  }
   async function fetchRecent() {
     const c = ctx(); if (!c) return []
-    let list = []
     try {
-      const r = await fetch('/api/chats/recent', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ max: 40 }) })
-      if (r.ok) {
-        let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
-        list = j.filter(x => x && x.file_name).map(x => {
-          const d = parseDate(x.last_mes)
-          return { file: String(x.file_name).replace(/\.jsonl$/, ''), avatar: x.avatar ? String(x.avatar) : '', group: x.group ? String(x.group) : '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' }
-        }).filter(x => x.avatar || x.group)
+      const r = await fetch('/api/chats/recent', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ max: 1000 }) })
+      if (!r.ok) return []
+      let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
+      return j.filter(x => x && x.file_name).map(x => {
+        const d = parseDate(x.last_mes)
+        return { file: noJl(x.file_name), avatar: x.avatar ? String(x.avatar) : '', group: x.group ? String(x.group) : '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' }
+      }).filter(x => x.avatar || x.group)
+    } catch (e) { return [] }
+  }
+  // 每个角色的全部聊天：一次读 6 个角色；群聊按群里记的聊天列表补上
+  async function scanAll() {
+    const c = ctx(); if (!c) return []
+    const list = (c.characters || []).filter(ch => ch && ch.avatar), out = []
+    let i = 0
+    const work = async () => {
+      while (i < list.length) {
+        const ch = list[i++]
+        try {
+          const r = await fetch('/api/characters/chats', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ avatar_url: ch.avatar }) })
+          if (!r.ok) continue
+          let j = await r.json(); if (!Array.isArray(j)) j = Object.values(j || {})
+          for (const x of j) {
+            if (!x || !x.file_name) continue
+            const d = parseDate(x.last_mes)
+            out.push({ file: noJl(x.file_name), avatar: ch.avatar, group: '', text: plain(x.mes), t: d ? +d : 0, date: d ? fmtDate(d) : '' })
+          }
+        } catch (e) {}
       }
-    } catch (e) {}
-    // 旧版本酒馆没有「最近聊天」接口：每个角色只取最新的一条
-    if (!list.length) {
-      ;(c.characters || []).forEach(ch => { if (ch && ch.chat && +ch.date_last_chat > 0) { const d = new Date(+ch.date_last_chat); list.push({ file: String(ch.chat).replace(/\.jsonl$/, ''), avatar: ch.avatar, group: '', text: '', t: +d, date: fmtDate(d) }) } })
-      ;(c.groups || []).forEach(g => { if (g && g.chat_id && +g.date_last_chat > 0) { const d = new Date(+g.date_last_chat); list.push({ file: String(g.chat_id), avatar: '', group: String(g.id), text: '', t: +d, date: fmtDate(d) }) } })
     }
-    return list
+    await Promise.all(Array.from({ length: Math.min(6, list.length) }, work))
+    for (const g of (c.groups || [])) {
+      if (!g || !g.id) continue
+      for (const cid of (Array.isArray(g.chats) ? g.chats : [])) {
+        const cur = String(cid) === String(g.chat_id) && +g.date_last_chat > 0, d = cur ? new Date(+g.date_last_chat) : null
+        out.push({ file: noJl(cid), avatar: '', group: String(g.id), text: '', t: d ? +d : 0, date: d ? fmtDate(d) : '' })
+      }
+    }
+    return out
   }
   async function loadRec() {
     const my = ++recTok
-    const list = await fetchRecent()
-    if (my !== recTok) return
-    recs = list; renderRec()
+    const first = await fetchRecent(); if (my !== recTok) return
+    // 30 秒内读过全部的：直接合并上次的结果
+    if (recAll && Date.now() - recScanAt < 30000) { recs = recMerge(recAll, first); return renderRec() }
+    if (!recs.length) { recs = first; renderRec() }
+    const all = recMerge(first, await scanAll()); if (my !== recTok) return
+    recAll = all; recScanAt = Date.now()
+    recs = all; renderRec()
   }
 
-  // ---------- 6.2 列表：置顶的排前面，最多 10 条 ----------
+  // ---------- 6.2 列表：置顶的排前面，其余按时间，全部显示 ----------
   function renderRec() {
     const box = side && $('.tsl-rec', side); if (!box) return
     const c = ctx() || {}, s = S()
     const pin = Array.isArray(s.recPin) ? s.recPin : [], hid = (s.recHide && typeof s.recHide === 'object') ? s.recHide : {}
     const ck = curKey(), seen = new Set()
-    let list = recs.filter(x => { const k = recKey(x); if (hid[k] || seen.has(k)) return false; seen.add(k); return true })
+    const list = recs.filter(x => { const k = recKey(x); if (hid[k] || seen.has(k)) return false; seen.add(k); return true })
     list.sort((a, b) => {
       const i = pin.indexOf(recKey(a)), j = pin.indexOf(recKey(b))
       if (i >= 0 || j >= 0) return (i < 0 ? 1e6 : i) - (j < 0 ? 1e6 : j)
       return b.t - a.t
     })
-    list = list.slice(0, 10)
     if (!list.length) { box.innerHTML = '<div class="tsl-empty">没有最近的聊天</div>'; return }
     box.innerHTML = list.map(x => {
       const k = recKey(x); let name = '', av = ''
       if (x.group) { const g = (c.groups || []).find(y => String(y.id) === x.group); name = g ? g.name : '群聊' }
       else { const ch = (c.characters || []).find(y => y.avatar === x.avatar); name = ch ? ch.name : x.avatar.replace(/\.\w+$/, ''); av = '/thumbnail?type=avatar&file=' + encodeURIComponent(x.avatar) }
       const on = pin.includes(k)
-      return `<div class="rr${k === ck ? ' cur' : ''}" data-rk="${esc(k)}"><span class="av">${av ? `<img alt="" src="${esc(av)}">` : '<i class="fa-solid fa-users"></i>'}</span><div class="tx"><div class="m">${esc(x.text || name)}</div><div class="d">${esc(name)}${x.date ? ' · ' + esc(x.date) : ''}</div></div><button type="button" class="pin${on ? ' on' : ''}" data-ra="pin" title="${on ? '取消置顶' : '置顶'}"><i class="fa-solid fa-thumbtack"></i></button><button type="button" data-ra="hide" title="从列表中移除"><i class="fa-solid fa-trash-can"></i></button></div>`
+      return `<div class="rr${k === ck ? ' cur' : ''}" data-rk="${esc(k)}"><span class="av">${av ? `<img alt="" loading="lazy" src="${esc(av)}">` : '<i class="fa-solid fa-users"></i>'}</span><div class="tx"><div class="m">${esc(x.text || name)}</div><div class="d">${esc(name)}${x.date ? ' · ' + esc(x.date) : ''}</div></div><button type="button" class="pin${on ? ' on' : ''}" data-ra="pin" title="${on ? '取消置顶' : '置顶'}"><i class="fa-solid fa-thumbtack"></i></button><button type="button" data-ra="hide" title="从列表中移除"><i class="fa-solid fa-trash-can"></i></button></div>`
     }).join('')
   }
 
@@ -11251,7 +11545,7 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
     } else if (TH && typeof TH.getScriptTrees === 'function' && typeof TH.replaceScriptTrees === 'function') {
       const old = TH.getScriptTrees({ type: 'global' }) || []
       await TH.replaceScriptTrees(old.concat(withNames(old)), { type: 'global' })
-    } else throw new Error('导入酒馆助手脚本需要安装酒馆助手，本扩展其它功能不需要它')
+    } else throw new Error('没找到酒馆助手的脚本接口')
     return list.reduce((s, t) => s + scriptCount(t), 0)
   }
 
