@@ -1393,10 +1393,10 @@ html.tsm-on #leftSendForm #tsm-plus{flex:none;box-sizing:border-box;width:var(--
   display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ts-accent);font-size:var(--bottomFormIconSize,17px)}
 #tsm-plus i{transition:transform .25s ease}
 #tsm-plus.on i{transform:rotate(45deg)}
-/* 展开栏打开时：输入框上面的输入助手、快速回复先折叠起来 */
+/* 手机上折叠输入助手和快速回复时保留占位，避免展开时按钮跳位 */
 @media (hover:none), (pointer:coarse) {
-  html.tsm-on:not(.tsm-qr) body #send_form #qr--bar:has(#input_helper_toolbar) {
-    display:none!important
+  html.tsm-on:not(.tsm-qr) body #send_form #qr--bar {
+    visibility:hidden!important;opacity:0!important;pointer-events:none!important
   }
   html.tsm-on.tsm-qr body #send_form #qr--bar:has(#input_helper_toolbar) {
     transition:none!important
@@ -9745,7 +9745,10 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
       if (e.target.closest && e.target.closest('#send_but')) padOpen(false)
     }, true)
     // 点菜单外面、滑动聊天区时收起菜单
-    fOn(D, 'pointerdown', e => { if (isOn(menu) && !(e.target.closest && e.target.closest('#tsm-menu'))) menuClose() }, true)
+    fOn(D, 'pointerdown', e => {
+      if (isOn(menu) && !(e.target.closest && e.target.closest('#tsm-menu'))) menuClose()
+      if (isOn(pad) && !(e.target.closest && e.target.closest('#tsm-pad, #tsm-plus'))) padOpen(false)
+    }, true)
     fOn(D, 'scroll', e => { if (isOn(menu) && e.target && e.target.id === 'chat') menuClose() }, true)
     fOn(D, 'keydown', e => { if (e.key === 'Escape') { if (isOn(menu)) menuClose(); else if (multi) mExit() } }, true)
     // 多选时：右上角的按钮只负责退出多选
@@ -9796,7 +9799,11 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     applyCgrid(); wiSnapAll(); fxBake()
     btn.addEventListener('pointerdown', onBtnDown)
     btn.addEventListener('click', onBtnClick)
-    scrim.addEventListener('click', () => openSide(false))
+    fOn(D, 'pointerdown', e => {
+      if (!isOpen() || !side || side.contains(e.target)) return
+      if (e.target.closest && e.target.closest('#ts-btn')) return
+      openSide(false)
+    }, true)
     side.addEventListener('click', onClick)
     side.addEventListener('input', onInput)
     side.addEventListener('change', onInput)
