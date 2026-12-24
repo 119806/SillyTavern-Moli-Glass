@@ -1393,10 +1393,10 @@ html.tsm-on #leftSendForm #tsm-plus{flex:none;box-sizing:border-box;width:var(--
   display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ts-accent);font-size:var(--bottomFormIconSize,17px)}
 #tsm-plus i{transition:transform .25s ease}
 #tsm-plus.on i{transform:rotate(45deg)}
-/* 展开栏打开时：输入框上面的输入助手、快速回复先折叠起来 */
+/* 手机上折叠输入助手和快速回复时保留占位，避免展开时按钮跳位 */
 @media (hover:none), (pointer:coarse) {
-  html.tsm-on:not(.tsm-qr) body #send_form #qr--bar:has(#input_helper_toolbar) {
-    display:none!important
+  html.tsm-on:not(.tsm-qr) body #send_form #qr--bar {
+    visibility:hidden!important;opacity:0!important;pointer-events:none!important
   }
   html.tsm-on.tsm-qr body #send_form #qr--bar:has(#input_helper_toolbar) {
     transition:none!important
