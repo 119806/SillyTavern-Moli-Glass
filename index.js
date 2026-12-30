@@ -496,6 +496,27 @@
   }
 })()
 
+// 仅接受始终落在空白处的轻点。按住控件拖出、滚动后松开都不算。
+function bindSidebarBlank(side, areas, close, busy) {
+  const blank = t => t === side || t.matches?.(areas)
+  let tap = null
+  const cancel = () => { tap = null }
+  side.addEventListener('pointerdown', e => {
+    tap = e.isPrimary && e.button === 0 && blank(e.target) && !busy()
+      ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null
+  }, true)
+  side.addEventListener('pointermove', e => {
+    if (tap && (e.pointerId !== tap.id || Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8)) cancel()
+  }, true)
+  side.addEventListener('pointercancel', cancel, true)
+  side.addEventListener('scroll', cancel, true)
+  side.addEventListener('click', e => {
+    const ok = tap || e.detail === 0
+    cancel()
+    if (ok && !e.defaultPrevented && blank(e.target) && !busy()) close()
+  })
+}
+
 /* 右侧边栏（整合版） */
 ;(function () {
   const W = (window.parent && window.parent !== window) ? window.parent : window
@@ -670,7 +691,7 @@ html.ts-on #top-bar{display:none!important}
 html.ts-on #top-settings-holder{height:0!important;min-height:0!important;padding:0!important;border:none!important;background:transparent!important;box-shadow:none!important;overflow:visible!important;z-index:4050!important}
 html.ts-on #top-settings-holder>*>.drawer-toggle{display:none!important}
 html.ts-on #top-settings-holder>.ts-hide{position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important}
-html.ts-on #sheld{top:0!important;height:100dvh!important;max-height:100dvh!important;min-height:100dvh!important}
+html.ts-on #sheld{top:0!important;height:var(--ts-chat-vh,100dvh)!important;max-height:var(--ts-chat-vh,100dvh)!important;min-height:var(--ts-chat-vh,100dvh)!important}
 html.ts-on body #top-settings-holder .drawer-content{z-index:4050!important;top:0!important;bottom:auto!important;margin:0!important;height:auto!important;max-height:calc(100dvh - 20px)!important;
   padding:calc(env(safe-area-inset-top,0px) + 48px) var(--ts-mx) 0!important;background:rgba(var(--ts-bg-rgb),var(--ts-pa))!important;opacity:1!important;
   backdrop-filter:blur(var(--ts-pop-blur,0px))!important;-webkit-backdrop-filter:blur(var(--ts-pop-blur,0px))!important;
@@ -690,6 +711,7 @@ html.ts-on body #top-settings-holder .drawer-content.ts-closing{display:block!im
 
 /* ===== 2.3 聊天区：边距、气泡透明度 / 模糊 / 字号、主题色、上下边缘的毛玻璃 ===== */
 html.ts-on body #chat{position:relative;z-index:1;background-color:transparent!important;padding-top:calc(env(safe-area-inset-top,0px) + 54px)!important;padding-left:var(--ts-mes-mx,12px)!important;padding-right:var(--ts-mes-mx,12px)!important}
+html.ts-on body #chat.ts-input-overlap{box-sizing:border-box!important;padding-bottom:var(--ts-chat-gap)!important}
 /* 气泡：和输入框一样，在原来的底色上叠一层淡淡的主题色，边框也是淡主题色 */
 html.ts-on body #chat .mes{background:linear-gradient(rgba(var(--ts-accent-rgb,128,128,128),.10),rgba(var(--ts-accent-rgb,128,128,128),.10)),rgba(var(--ts-bub-rgb,0,0,0),var(--ts-mes-a,.2))!important;
   backdrop-filter:blur(var(--ts-mes-blur,20px))!important;-webkit-backdrop-filter:blur(var(--ts-mes-blur,20px))!important;border-color:rgba(var(--ts-accent-rgb,128,128,128),.28)!important}
@@ -749,7 +771,7 @@ html.ts-pn body #ts-btn{z-index:4400!important}
 html.ts-on:not(.ts-pn) body #ts-scrim{z-index:4051!important}
 html.ts-on:not(.ts-pn) body #ts-side{z-index:4052!important}
 #ts-scrim{position:fixed!important;inset:0!important;z-index:3999!important;background:rgba(0,0,0,.25)!important;opacity:0;pointer-events:none;transition:opacity .25s}
-html.ts-open #ts-scrim{opacity:1;pointer-events:auto}
+html.ts-on.ts-open body #ts-scrim{display:block!important;visibility:visible!important;width:100vw!important;height:100vh!important;height:100dvh!important;opacity:1;pointer-events:auto!important;touch-action:manipulation}
 #ts-side,body.no-blur #ts-side{position:fixed!important;top:0!important;right:0!important;bottom:auto!important;left:auto!important;width:min(78vw,360px)!important;min-width:min(260px,100vw)!important;max-width:100vw!important;
   height:var(--ts-vh,100dvh)!important;min-height:0!important;max-height:var(--ts-vh,100dvh)!important;margin:0!important;padding:env(safe-area-inset-top,0px) 0 0!important;z-index:4000!important;
   display:flex!important;flex-direction:column!important;box-sizing:border-box!important;overflow:hidden!important;background:rgba(var(--ts-bg-rgb,14,14,14),var(--ts-pa,1))!important;opacity:1!important;
@@ -1352,7 +1374,8 @@ html.ts-on body #tsy-ed .pkb .fi{background-color:var(--notes-bg-secondary)!impo
 /* 气泡上原来的按钮都收进长按菜单；左右切换回复的箭头、改写时的确认取消那一排保留 */
 html.tsm-on #chat .mes .mes_buttons{display:none!important}
 /* 长按菜单：底色、透明、模糊和右侧边栏一样（「其他界面尺寸」），夜间也用侧边栏那种偏亮的底色；一行最多 5 个，点「更多」在下面展开第二排 */
-html.ts-on body #tsm-menu{position:fixed;z-index:4300;display:none;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;border-radius:14px;
+html.ts-on body #tsm-menu{position:fixed;overflow:auto;overscroll-behavior:contain;z-index:4300;display:none;flex-direction:column;gap:4px;padding:6px;box-sizing:border-box;border-radius:14px;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);--safe-r:env(safe-area-inset-right,0px);
   background:rgba(var(--ts-bg-rgb,14,14,14),var(--ts-pa,1))!important;backdrop-filter:blur(var(--ts-pop-blur,0px))!important;-webkit-backdrop-filter:blur(var(--ts-pop-blur,0px))!important;
   border:1px solid var(--ts-edge2,rgba(255,255,255,.15));box-shadow:0 8px 24px var(--ts-shadow,rgba(0,0,0,.3));font-family:var(--font-main)}
 html.ts-on.ts-night body #tsm-menu{background:rgba(38,38,38,var(--ts-pa,1))!important}
@@ -1360,7 +1383,7 @@ html.ts-on.ts-night body #tsm-menu{background:rgba(38,38,38,var(--ts-pa,1))!impo
   html.ts-on.ts-night body #tsm-menu{background:color-mix(in srgb,color-mix(in srgb,var(--notes-bg) 86%,#fff) calc(var(--ts-pa,1) * 100%),transparent)!important}
 }
 html.ts-on body #tsm-menu.on{display:flex;animation:tsFade .16s ease-out both}
-#tsm-menu .g{display:grid;gap:2px}
+#tsm-menu .g{display:grid;flex:none;gap:2px}
 #tsm-menu .g.mr{display:none;padding-top:4px;border-top:1px solid var(--ts-edge2,rgba(255,255,255,.15))}
 #tsm-menu.mo .g.mr{display:grid}
 #tsm-menu.mo [data-mk="more"]{background:var(--ts-accent-soft)}
@@ -1388,7 +1411,8 @@ html.tsm-multi #tsm-bar{display:flex}
 #tsm-bar button.bad{color:#e06666!important}
 #tsm-bar button i{margin-right:4px}
 /* 加号：直接放在酒馆菜单按钮原来的位置（菜单按钮和魔法棒藏起来），大小用酒馆输入区按钮的变量，所以哪台设备上都在同一个位置；点一下转成 × */
-html.tsm-on #leftSendForm :is(#options_button,#extensionsMenuButton){display:none!important}
+html.tsm-on:not(.tsm-native-tools) #leftSendForm :is(#options_button,#extensionsMenuButton){display:none!important}
+html.tsm-on.tsm-native-tools #leftSendForm #tsm-plus{display:none!important}
 html.tsm-on #leftSendForm #tsm-plus{flex:none;box-sizing:border-box;width:var(--bottomFormBlockSize,28px);height:var(--bottomFormBlockSize,28px);margin:0!important;padding:0!important;
   display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ts-accent);font-size:var(--bottomFormIconSize,17px)}
 #tsm-plus i{transition:transform .25s ease}
@@ -1419,7 +1443,7 @@ html.ts-on body #tsm-pad.on{display:flex;flex-direction:column;animation:tsIn .2
 #tsm-pad .mode{right:34px}
 #tsm-pad :is(.mode,.gear):active{background:var(--ts-accent-soft)}
 #tsm-pad .gear.on{color:var(--ts-accent)}
-#tsm-pad .pages{flex:1 1 auto;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+#tsm-pad .pages{flex:1 1 auto;min-height:0;display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
 #tsm-pad .pages::-webkit-scrollbar{display:none}
 #tsm-pad.pc .pages{overflow-x:hidden;scroll-snap-type:none}
 #tsm-pad .pg{flex:0 0 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:4px;scroll-snap-align:start}
@@ -1736,7 +1760,29 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
   // ---------- 3.7 装载和卸下 ----------
   const fOffs = []
   const fOn = (t, ty, fn, o) => { t.addEventListener(ty, fn, o); fOffs.push(() => t.removeEventListener(ty, fn, o)) }
+  // 主题可能让点击落到遮罩下面。先于聊天长按、输入助手和菜单处理按下事件，
+  // 到 click 才收栏，避免触屏在松手时把同一次点击发给刚露出的控件。
+  function guardSidebarBackground(e) {
+    const right = isOpen()
+    if (!right && !root.classList.contains('tsl-open')) return
+    const t = e.target, cover = right ? scrim : D.getElementById('tsl-scrim')
+    if (!cover || !t?.closest) return
+    if (t !== cover) {
+      // 只拦截背景，侧栏、原生抽屉、弹窗和主题编辑中的聊天预览仍独立操作。
+      if (t !== D.body && t !== root && !t.closest('#sheld,#chat,#form_sheld,#send_form,#tsm-plus,#tsm-pad,#tsm-menu,#tsm-bar,#tsm-home,#ts-nav')) return
+      if (t.closest('.tsw,dialog,[role="dialog"],.drawer-content,#ts-side,#tsl-side,#tsl-pg,#tsl-card,#tsl-bond')) return
+    }
+    // 保留脚本内部调用（包括从右栏切到左栏时主动点击遮罩）。
+    if (e.type === 'click' && !e.isTrusted && e.detail === 0) return
+    e.stopImmediatePropagation()
+    // touchstart/end 仍需生成正常点击；按下时禁止输入框抢焦点。
+    if (e.cancelable && !e.type.startsWith('touch')) e.preventDefault()
+    if (e.type === 'click') cover.click()
+  }
   function frameMount() {
+    for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'contextmenu', 'click']) {
+      fOn(W, type, guardSidebarBackground, { capture: true, passive: type.startsWith('touch') })
+    }
     dim = D.createElement('div'); dim.id = 'ts-dim'
     dim.addEventListener('click', () => { lyBack() })
     D.body.appendChild(dim)
@@ -2322,6 +2368,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
         ${setLine('隐藏回顶回底按钮', 'nonav', !!s.nonav)}
         ${setLine('关闭回顶回底', 'navoff', !!s.navoff)}
         ${setLine('默认打开最近聊天', 'auto', s.autoRecent !== false)}
+        ${setLine('工具栏', 'toolbar', s.toolbar !== false)}
         ${setLine('美化加载页', 'ldfx', s.ldfx !== false)}
         ${setLine('切换预设时锁定 API', 'lockApi', !!s.lockApi)}
         ${setLine('切换 API 时锁定预设', 'lockPre', !!s.lockPre)}
@@ -2572,6 +2619,10 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
   // ---------- 8.3 设置里的开关：隐藏角落按钮、隐藏回顶回底按钮、关闭回顶回底 ----------
   function applyFlags() {
     const s = S()
+    root.classList.toggle('tsm-native-tools', s.toolbar === false)
+    if (s.toolbar === false && isOn(pad)) padOpen(false)
+    const toggle = side?.querySelector('input[data-act="toolbar"]')
+    if (toggle) toggle.checked = s.toolbar !== false
     root.classList.toggle('ts-nobtn', !!s.nobtn)
     root.classList.toggle('ts-nonav', !!s.nonav)
     root.classList.toggle('ts-navoff', !!s.navoff)
@@ -4672,7 +4723,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       if (t.checked) setTimeout(() => cbOpen(ch.key), 60)
       return
     }
-    if (['nobtn', 'nonav', 'navoff'].includes(a)) { s[a] = t.checked; save(); applyFlags(); return layoutLater() }
+    if (['nobtn', 'nonav', 'navoff', 'toolbar'].includes(a)) { s[a] = t.checked; save(); applyFlags(); return layoutLater() }
     if (a === 'auto') { s.autoRecent = t.checked; return save() }
     // 三个锁定（见 9.4）：打开「锁定聊天记录配置」时，先把当前聊天的设置记下来
     if (['lockApi', 'lockPre', 'lockChat'].includes(a)) { s[a] = t.checked; save(); if (a === 'lockChat' && t.checked) lcSoon(); return }
@@ -4682,6 +4733,51 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
 
   // ==================== 15. 回顶 / 回底，以及屏幕高度、输入框位置 ====================
   let navRaf = 0, inRo = null, navMo = null
+  let chatLayout = null, inputMo = null
+  const inputIds = ['form_sheld', 'send_form', 'qr--bar', 'input_helper_toolbar', 'tsm-pad', 'tsm-bar']
+  const inputParts = inputIds.map(id => '#' + id).join(',')
+  const inputNodes = () => inputIds.map(id => D.getElementById(id)).filter(Boolean)
+  const atEnd = ch => ch.scrollHeight - ch.clientHeight - ch.scrollTop <= 20
+  function rememberScroll(e) {
+    const ch = e.target
+    // 尺寸变化引发的 scroll 可能先于 ResizeObserver，保留变化前的阅读状态。
+    if (chatLayout?.ch === ch && ch.clientHeight === chatLayout.height && ch.clientWidth === chatLayout.width) chatLayout.pinned = atEnd(ch)
+  }
+  function releaseChat() {
+    const ch = chatLayout?.ch
+    if (ch) {
+      ch.classList.remove('ts-input-overlap')
+      ch.style.removeProperty('--ts-chat-gap')
+    }
+    chatLayout = null
+  }
+  function fitChat(inputTop) {
+    const ch = D.getElementById('chat')
+    if (!ch || !ch.clientHeight) return
+    if (chatLayout && chatLayout.ch !== ch) releaseChat()
+    const prev = chatLayout, height = ch.clientHeight, width = ch.clientWidth
+    const gap = Math.max(0, Math.ceil(ch.getBoundingClientRect().bottom - inputTop))
+    const changed = gap !== (prev?.gap || 0) || (prev && (height !== prev.height || width !== prev.width))
+    const pinned = prev ? prev.pinned : atEnd(ch)
+    if (gap !== (prev?.gap || 0)) {
+      // 正常布局已为表单留出高度，只给真正覆盖聊天区的部分让位。
+      ch.classList.remove('ts-input-overlap')
+      if (gap > (parseFloat(W.getComputedStyle(ch).paddingBottom) || 0)) {
+        ch.style.setProperty('--ts-chat-gap', gap + 'px')
+        ch.classList.add('ts-input-overlap')
+      } else ch.style.removeProperty('--ts-chat-gap')
+    }
+    if (changed && pinned) ch.scrollTop = ch.scrollHeight
+    if (changed && menuSt) menuSt.layoutScroll = ch.scrollTop
+    chatLayout = { ch, height: ch.clientHeight, width: ch.clientWidth, gap, pinned: atEnd(ch) }
+  }
+  function observeInputs() {
+    if (!inRo) return
+    inRo.disconnect()
+    for (const node of inputNodes()) inRo.observe(node)
+    const chat = D.getElementById('chat')
+    if (chat) inRo.observe(chat)
+  }
   function scroller() {
     for (const el of [$('#chat'), $('#sheld'), D.scrollingElement]) if (el && el.scrollHeight - el.clientHeight > 4) return el
     return $('#chat')
@@ -4690,9 +4786,19 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     navRaf = 0
     const vv = W.visualViewport
     setVar('--ts-vh', Math.round(vv ? vv.height : W.innerHeight) + 'px')
-    const f = $('#send_form') || $('#form_sheld')
-    let inTop = 0
-    if (f) { const r = f.getBoundingClientRect(); if (r.height) { inTop = r.top; setVar('--ts-in-h', Math.max(0, Math.round(W.innerHeight - r.top)) + 'px') } }
+    const bottom = vv ? vv.offsetTop + vv.height : W.innerHeight
+    // 键盘只缩小可视区时让输入框随之上移，双指缩放时保留原布局。
+    if (vv && vv.scale === 1 && bottom < W.innerHeight - 1) setVar('--ts-chat-vh', Math.floor(bottom) + 'px')
+    else root.style.removeProperty('--ts-chat-vh')
+    let inTop = vv && vv.scale !== 1 ? W.innerHeight : bottom
+    for (const node of inputNodes()) {
+      const r = node.getBoundingClientRect()
+      if (!r.width || !r.height || r.top <= 0 || r.top >= inTop) continue
+      if (W.getComputedStyle(node).visibility !== 'hidden') inTop = r.top
+    }
+    setVar('--ts-in-h', Math.max(0, Math.round(W.innerHeight - inTop)) + 'px')
+    fitChat(inTop)
+    if (menuSt) menuPlace()
     if (!navU || !navD) return
     if (inTop > 0) { const v = Math.round(inTop - 40) + 'px'; if (navD.style.top !== v) { navD.style.setProperty('top', v, 'important'); navD.style.setProperty('bottom', 'auto', 'important') } }
     // 「隐藏回顶回底按钮」只是看不见，照样能点；「关闭回顶回底」、侧边栏或页面开着时整个不显示（见 2.5）
@@ -4704,17 +4810,35 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
   // 只在滚动、窗口变化、输入框变高、聊天内容变化时重新计算
   function bindNav() {
     D.addEventListener('scroll', layoutLater, true)
+    D.addEventListener('scroll', rememberScroll, true)
     W.addEventListener('resize', layoutLater)
-    if (W.visualViewport) W.visualViewport.addEventListener('resize', layoutLater)
-    const f = $('#send_form') || $('#form_sheld')
-    if (f && W.ResizeObserver) { inRo = new W.ResizeObserver(layoutLater); inRo.observe(f) }
+    W.visualViewport?.addEventListener('resize', layoutLater)
+    W.visualViewport?.addEventListener('scroll', layoutLater)
+    if (W.ResizeObserver) {
+      inRo = new W.ResizeObserver(layoutLater)
+      observeInputs()
+      const form = $('#form_sheld') || $('#send_form')
+      if (form) {
+        inputMo = new W.MutationObserver(records => {
+          const hasInput = n => n.matches?.(inputParts) || n.querySelector?.(inputParts)
+          if (records.some(r => [...r.addedNodes, ...r.removedNodes].some(hasInput))) observeInputs()
+          layoutLater()
+        })
+        inputMo.observe(form, { childList: true, subtree: true })
+      }
+    }
     const ch = $('#chat'); if (ch) { navMo = new W.MutationObserver(layoutLater); navMo.observe(ch, { childList: true }) }
     layoutTick()
   }
   function unbindNav() {
     D.removeEventListener('scroll', layoutLater, true)
+    D.removeEventListener('scroll', rememberScroll, true)
     W.removeEventListener('resize', layoutLater)
     if (W.visualViewport) W.visualViewport.removeEventListener('resize', layoutLater)
+    W.visualViewport?.removeEventListener('scroll', layoutLater)
+    if (inputMo) { inputMo.disconnect(); inputMo = null }
+    releaseChat()
+    root.style.removeProperty('--ts-chat-vh')
     if (inRo) { inRo.disconnect(); inRo = null }
     if (navMo) { navMo.disconnect(); navMo = null }
     if (navRaf) W.cancelAnimationFrame(navRaf); navRaf = 0
@@ -6785,10 +6909,41 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
     el.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('.fi.ren')) renOk(e.target) })
     el.addEventListener('pointerdown', e => { const p = TK[tkCur]; if (p && p.down) p.down(e) })
   })
+  // TauriTavern 会把关闭的用户设置主体移出文档。先让原生抽屉恢复控件。
+  let settingsDrawer = null
+  function mountUserSettings(nat) {
+    const host = $('#user-settings-block')
+    if (!host) return
+    const comments = D.createTreeWalker(host, W.NodeFilter.SHOW_COMMENT)
+    let anchor
+    while ((anchor = comments.nextNode()) && anchor.data !== 'tt:panel-park:user-settings-block') {}
+    const content = '#user-settings-block-content'
+    if (anchor && !$(content, host) && !host.classList.contains('openDrawer')) {
+      const toggle = host.closest('.drawer')?.querySelector('.drawer-toggle')
+      if (toggle) {
+        settingsDrawer = { host, toggle }
+        toggle.click()
+      }
+    }
+    // 让 TT 保留对原容器的管理。即使抽屉因点外部而回收，实际控件仍留在设置页。
+    const parked = anchor && $(content, host)
+    function mountControls(parent) {
+      for (const ch of [...parent.children]) {
+        if (parked && ch.contains(parked)) mountControls(ch)
+        else take(ch, nat, 'tsk')
+      }
+    }
+    mountControls(host)
+  }
   // 搬进来的酒馆内容原样搬回去；格式页简化时加的隐藏标记去掉
   function tkLeave() {
     clearInterval(tkWT)
     giveBack('tsk')
+    if (settingsDrawer) {
+      const { host, toggle } = settingsDrawer
+      settingsDrawer = null
+      if (host.classList.contains('openDrawer') && !host.classList.contains('pinnedOpen')) toggle.click()
+    }
     $$('.tsk-lh').forEach(x => x.classList.remove('tsk-lh'))
   }
   // 先把页面推出来，再画内容：内容出错时页面照样打开，并提示出错的原因
@@ -7044,8 +7199,7 @@ html.ts-on body #tsm-home .hfb{bottom:0;height:calc(32px + env(safe-area-inset-b
       // 新布局：字体、美化、方案；酒馆原来的布局：用户设置的全部内容
       $('.bd', el).innerHTML = `<div class="split tsk-lonly">${fntHtml()}<div class="div"></div>${secHtml('th', '美化', MENU_TH)}<div class="div"></div>${secHtml('sc', '方案', MENU_SC)}
         <input type="file" accept=".json,application/json" data-scf hidden></div><div class="nat tsk-full" data-nat></div>`
-      const us = $('#user-settings-block'), nat = $('[data-nat]', el)
-      if (us) [...us.children].forEach(ch => take(ch, nat, 'tsk'))
+      mountUserSettings($('[data-nat]', el))
       fntPaint(); secBar('th'); secBar('sc'); secList('th'); secList('sc')
       stVer().then(v => { const s = $('.hd .hr', el); if (s && tkCur === 'theme') s.textContent = v ? 'SillyTavern ' + v : '' })
       await thLoad(); secList('th')
@@ -9149,20 +9303,30 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     const sub = more.map((o, i) => ({ k: 'x' + i, name: o.n, ico: btnIco(o.el) }))
       .concat([{ k: 'up', name: '上移', ico: '<i class="fa-solid fa-arrow-up"></i>' }, { k: 'down', name: '下移', ico: '<i class="fa-solid fa-arrow-down"></i>' }])
     const it = o => `<div class="it${o.bad ? ' bad' : ''}" data-mk="${o.k}" title="${esc(o.name)}">${o.ico}<span>${esc(o.name)}</span></div>`
-    const cols = Math.min(MENU_COLS, main.length)
     menu.innerHTML = `<div class="g">${main.map(it).join('')}</div><div class="g mr">${sub.map(it).join('')}</div>`
-    $$('.g', menu).forEach(g => { g.style.gridTemplateColumns = `repeat(${cols},${MENU_W}px)` })
-    menuSt = { m, id, ext, more, x, y }
+    menuSt = { m, id, ext, more, x, y, cols: Math.min(MENU_COLS, main.length) }
     menu.classList.add('on')
+    menu.scrollTop = 0
     menuPlace()
   }
   // 位置：在手指上方居中；上面放不下就放到手指下面；不超出屏幕
   function menuPlace() {
-    const st = menuSt; if (!st) return
-    const w = menu.offsetWidth, h = menu.offsetHeight, vw = W.innerWidth, vh = W.innerHeight
-    let top = st.y - h - 14
-    if (top < 50) top = Math.min(st.y + 18, vh - h - 8)
-    menu.style.left = Math.min(Math.max(8, st.x - w / 2), vw - w - 8) + 'px'; menu.style.top = Math.max(8, top) + 'px'
+    const st = menuSt; if (!st || !menu) return
+    const vv = W.visualViewport, cs = W.getComputedStyle(menu)
+    const safe = edge => 8 + (parseFloat(cs.getPropertyValue('--safe-' + edge)) || 0)
+    const x = vv?.offsetLeft || 0, y = vv?.offsetTop || 0
+    const left = x + safe('l'), right = x + (vv?.width || W.innerWidth) - safe('r')
+    const top = y + safe('t'), bottom = y + (vv?.height || W.innerHeight) - safe('b')
+    const available = Math.max(1, Math.floor(right - left))
+    const cols = Math.max(1, Math.min(st.cols, Math.floor((available - 12) / (MENU_W + 2))))
+    menu.style.width = Math.min(available, cols * (MENU_W + 2) + 12) + 'px'
+    menu.style.maxHeight = Math.max(1, Math.floor(bottom - top)) + 'px'
+    for (const g of $$('.g', menu)) g.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))'
+    const w = menu.offsetWidth, h = menu.offsetHeight
+    const above = st.y - h - 14, below = st.y + 18
+    const preferred = above >= top || (below + h > bottom && st.y - top > bottom - st.y) ? above : below
+    menu.style.left = Math.max(left, Math.min(st.x - w / 2, right - w)) + 'px'
+    menu.style.top = Math.max(top, Math.min(preferred, bottom - h)) + 'px'
   }
   function menuClose() { if (menu) menu.classList.remove('on', 'mo'); menuSt = null }
 
@@ -9375,9 +9539,11 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
   // 打开展开栏时，输入框上面的输入助手折叠起来（见 2.19）
   function padOpen(v) {
     if (!pad || !plus) return
+    if (v && S().toolbar === false) return
     pad.classList.toggle('on', v); plus.classList.toggle('on', v)
     root.classList.toggle('tsm-padon', v)
     if (v) { padEdit = false; padPg = 0; padPaint() }
+    layoutLater()
   }
   function padSaveOrd(keys) { P5().padOrd = keys; save() }
   function padClick(e) {
@@ -9487,7 +9653,11 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
   // 点输入框、输入框获得焦点、手机上点输入区任何地方：显示；点加号、点输入区外面：收起
   // 点快捷标签本身、输入助手弹出的菜单：不收起
   const QR_KEEP = '#form_sheld, #qr--bar, [id*="input_helper"], [id*="input-helper"], [class*="input-helper"], [class*="input_helper"], [class*="qr--"]'
-  const qrOn = v => root.classList.toggle('tsm-qr', !!v)
+  function qrOn(v) {
+    if (root.classList.contains('tsm-qr') === !!v) return
+    root.classList.toggle('tsm-qr', !!v)
+    if (live) layoutLater()
+  }
   function taMount() {
     const soon = () => W.requestAnimationFrame(() => taAll())
     fOn(D, 'input', e => taFit(e.target), true)
@@ -9724,6 +9894,12 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     pad = D.createElement('div'); pad.id = 'tsm-pad'
     pad.addEventListener('click', padClick)
     pad.addEventListener('pointerdown', padDown)
+    // 只隔离工具栏内的手势，浏览器仍负责横向翻页，排序仍走 pointer 事件。
+    for (const panel of [pad, menu]) {
+      for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'swiped', 'swiped-left', 'swiped-right']) {
+        panel.addEventListener(type, e => e.stopPropagation(), { passive: true })
+      }
+    }
     // 手机长按拖动：手指移动、松开时取消还没开始的长按；拖动时不让页面跟着滚
     for (const t of ['pointermove', 'pointerup', 'pointercancel']) pad.addEventListener(t, padHoldStop)
     pad.addEventListener('touchmove', e => { if (drag && pad.contains(drag.it)) e.preventDefault() }, { passive: false })
@@ -9746,7 +9922,14 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     }, true)
     // 点菜单外面、滑动聊天区时收起菜单
     fOn(D, 'pointerdown', e => { if (isOn(menu) && !(e.target.closest && e.target.closest('#tsm-menu'))) menuClose() }, true)
-    fOn(D, 'scroll', e => { if (isOn(menu) && e.target && e.target.id === 'chat') menuClose() }, true)
+    fOn(D, 'scroll', e => {
+      const ch = e.target
+      if (!menuSt || ch?.id !== 'chat') return
+      // 键盘和横竖屏切换引发的自动滚动只重排菜单。用户滚动聊天时仍收起。
+      if (chatLayout && (ch.clientHeight !== chatLayout.height || ch.clientWidth !== chatLayout.width)) return
+      if (menuSt.layoutScroll === ch.scrollTop) { delete menuSt.layoutScroll; return }
+      menuClose()
+    }, true)
     fOn(D, 'keydown', e => { if (e.key === 'Escape') { if (isOn(menu)) menuClose(); else if (multi) mExit() } }, true)
     // 多选时：右上角的按钮只负责退出多选
     fOn(W, 'click', e => { if (multi && e.target.closest && e.target.closest('#ts-btn')) { e.stopImmediatePropagation(); e.preventDefault(); mExit() } }, true)
@@ -9755,7 +9938,7 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     const c = ctx(), es0 = c.eventSource, et = c.eventTypes || {}
     if (es0) for (const k of ['CHAT_CHANGED', 'APP_READY', 'CHARACTER_DELETED']) {
       if (!et[k]) continue
-      const f = () => { mExit(); menuClose(); padOpen(false); ensureUi(); hmSoon() }
+      const f = () => { if (k === 'CHAT_CHANGED') releaseChat(); mExit(); menuClose(); padOpen(false); ensureUi(); hmSoon() }
       es0.on(et[k], f); fOffs.push(() => { try { es0.removeListener(et[k], f) } catch (e) {} })
     }
     hmSoon()
@@ -9767,7 +9950,7 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     for (const el of [menu, plus, pad, bar, home]) if (el) el.remove()
     $$('.tsm-hide').forEach(x => x.classList.remove('tsm-hide'))
     menu = plus = pad = bar = home = null
-    root.classList.remove('tsm-on', 'tsm-multi', 'tsm-home', 'tsm-padon')
+    root.classList.remove('tsm-on', 'tsm-multi', 'tsm-home', 'tsm-padon', 'tsm-native-tools')
   }
 
   // ==================== 32. 装载、卸下、启动 ====================
@@ -9798,6 +9981,7 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     btn.addEventListener('click', onBtnClick)
     scrim.addEventListener('click', () => openSide(false))
     side.addEventListener('click', onClick)
+    bindSidebarBlank(side, '.ts-top,.ts-scroll,.ts-sep', () => openSide(false), () => textHidden() || drag)
     side.addEventListener('input', onInput)
     side.addEventListener('change', onInput)
     nav.addEventListener('click', onNav)
@@ -9820,6 +10004,8 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     pluginObserver?.disconnect(); pluginObserver = null
     for (const o of [mo, mo2, rootMo]) if (o) o.disconnect()
     mo = mo2 = rootMo = null
+    clearTimeout(sideT)
+    btnMo?.disconnect(); btnMo = null
     clearTimeout(bt); clearTimeout(ut); clearTimeout(spinT); clearTimeout(morphT); clearTimeout(ldT)
     if (palRaf) { W.cancelAnimationFrame(palRaf); palRaf = 0 }
     for (const cleanup of [chOff, tyOff, tkOff, bkOff, pgOff, fxOff, wiOff, cgOff, unbindNav, frameOff]) {
@@ -9838,6 +10024,7 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
 
   // ---------- 32.3 左下角菜单里的「侧边栏开关」：只管这次会话，刷新后恢复 ----------
   function addMenuItem() {
+    if (W.__ts?.destroy !== destroy) return
     const box = $('#options .options-content') || $('#options'); if (!box) return
     let a = $('#ts-menu-item')
     if (!a) {
@@ -9850,11 +10037,12 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
   function turnOff() {
     if (!live) return
     live = false
+    W.__tsLeft?.suspend?.()
     teardown()
     addMenuItem()
-    toast('右侧边栏已关闭。可在左下角菜单中重新打开。')
+    toast('左右侧边栏已关闭。可在左下角菜单中重新打开。')
   }
-  function turnOn() { live = true; setup(); addMenuItem() }
+  function turnOn() { live = true; setup(); W.__tsLeft?.resume?.(); addMenuItem() }
 
   // ---------- 32.4 监听酒馆的事件 ----------
   function mount() {
@@ -9921,7 +10109,7 @@ html.ts-on body #nonQRFormItems>:is(#leftSendForm,#rightSendForm){align-self:aut
     const a = $('#ts-menu-item'); if (a) a.remove()
     if (W.__ts && W.__ts.destroy === destroy) delete W.__ts
   }
-  W.__ts = { destroy }
+  W.__ts = { destroy, get enabled() { return live } }
   window.addEventListener('pagehide', () => { try { destroy() } catch (e) {} })
 
   // ---------- 32.6 启动：等酒馆加载完再装；30 秒还没准备好就提示。装好后弹一次操作提示，3 秒后检查一次，有问题时提示刷新 ----------
@@ -10056,7 +10244,7 @@ html.ts-night :is(#tsl-side,#tsl-pg,#tsl-card,#tsl-io){background:rgba(38,38,38,
 
 /* ===== 2.4 遮罩和侧边栏 ===== */
 #tsl-scrim{position:fixed!important;inset:0!important;z-index:3999!important;background:rgba(0,0,0,.25)!important;opacity:0;pointer-events:none;transition:opacity .25s}
-html.tsl-open #tsl-scrim{opacity:1;pointer-events:auto}
+html.tsl-open body #tsl-scrim{display:block!important;visibility:visible!important;width:100vw!important;height:100vh!important;height:100dvh!important;opacity:1;pointer-events:auto!important;touch-action:manipulation}
 #tsl-dim{position:fixed!important;inset:0!important;z-index:4002!important;background:rgba(0,0,0,.3)!important;opacity:0;pointer-events:none;transition:opacity .25s}
 #tsl-dim.on{opacity:1;pointer-events:auto}
 #tsl-side,body.no-blur #tsl-side{position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;
@@ -11491,6 +11679,8 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
     clearTimeout(sT); clearTimeout(rcT); probeTok++; sTok++; lrcTok++
     AU.forEach(([k, f]) => audio.removeEventListener(k, f))
     try { audio.pause(); audio.removeAttribute('src'); audio.load() } catch (e) {}
+    // 重新启用后由播放键按原逻辑加载上次曲目，不沿用已清空的音源。
+    cur = null; checking = false; trialSrc = null
     if (lrcEl) { lrcEl.remove(); lrcEl = null }
     crop = null; pts.clear(); drag = null; seek = null
   }
@@ -12089,7 +12279,7 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   // ==================== 10. 装载、卸下与启动 ====================
   // ---------- 10.1 装载 ----------
   function setup() {
-    if ($('#tsl-style')) return
+    if (W.__ts?.enabled === false || $('#tsl-style')) return
     const st = D.createElement('style'); st.id = 'tsl-style'; st.textContent = CSS; D.head.appendChild(st)
     btn = D.createElement('button'); btn.id = 'tsl-btn'; btn.type = 'button'
     scrim = D.createElement('div'); scrim.id = 'tsl-scrim'
@@ -12110,6 +12300,7 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
     scrim.addEventListener('click', () => openLeft(false))
     dim.addEventListener('click', () => { cardClose(); bondClose() })
     side.addEventListener('click', onSide)
+    bindSidebarBlank(side, '.tsl-top,.tsl-scroll,.tsl-acts,.tsl-sep,.tsl-rec,.tsl-empty', () => openLeft(false), () => drag || crop || seek)
     pg.addEventListener('click', onPg); pg.addEventListener('input', onPg); pg.addEventListener('keydown', onPg)
     card.addEventListener('click', onCard)
     impFile.addEventListener('change', () => { const f = impFile.files && impFile.files[0]; if (f) importOwn(f, impFile.__before) })
@@ -12129,7 +12320,9 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
   }
 
   // ---------- 10.2 卸下 ----------
-  function destroy() {
+  function suspend() {
+    if (!side) return
+    musicHide()
     clearTimeout(qT); clearTimeout(hitT); clearTimeout(lpT); recTok++
     if (mo) { mo.disconnect(); mo = null }
     unmark()
@@ -12141,9 +12334,12 @@ html.ts-night #tsl-bond{--tsl-pp:#E2E2E2;--tsl-pi:#222222;--tsl-pm:#6E6E6E;--tsl
     btn = scrim = dim = side = pg = card = bondEl = impFile = ioEl = ioFile = null
     cfHost = null; cfFn = null
     root.classList.remove('tsl-open')
+  }
+  function destroy() {
+    suspend()
     if (W.__tsLeft && W.__tsLeft.destroy === destroy) delete W.__tsLeft
   }
-  W.__tsLeft = { destroy }
+  W.__tsLeft = { destroy, suspend, resume: setup }
   window.addEventListener('pagehide', () => { try { destroy() } catch (e) {} })
 
   // ---------- 10.3 启动：等酒馆准备好再装载 ----------
