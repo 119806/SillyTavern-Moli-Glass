@@ -1634,13 +1634,22 @@ html.ts-night body #tsp.charView:not(.charEditing){background:rgba(38,38,38,var(
 #tsp.charView.albumPage .pvs.returning>.pv[data-pv="1"]>.bd{max-height:var(--edit-height)}
 #tsp.charView.albumPage .empty{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
 /* 角色列表和整理 */
-#tsp.charView .tb{margin-right:38px}
 #tsp.charView .tagbar{position:relative}
 #tsp.charView .tb .batch{flex:none;gap:2px}
 @container (width < 355px){#tsp.charView.multi .tb .ib:not(.add){min-width:26px;padding-inline:4px!important}#tsp.charView.multi .tb{gap:1px}#tsp.charView.allPage.multi .tb,#tsp.charView.allPage.multi .tb .batch{gap:0}#tsp.charView.allPage.multi .tb .ib[data-pa=sort]{padding-inline:1px!important}}
 #tsp.charView .batch,#tsp.charView .albumTools{display:flex;align-items:center;gap:3px}
 #tsp.charView .albumTools{margin-left:auto;margin-right:36px}
-#tsp.charView.gridPage .hd .hm{max-width:calc(100% - 165px);left:calc(50% - 27px)}
+/* 绝对居中时保留两个完整标签的宽度。整理工具放不下时才换行。 */
+#tsp.charView .charHead .hm{width:max-content}
+@container (width < 470px){
+  #tsp.charView.gridPage .charHead{height:auto;flex-wrap:wrap;row-gap:4px}
+  #tsp.charView.gridPage .charHead .hm{position:static;transform:none;margin-inline:auto;flex:none}
+  #tsp.charView.gridPage .albumTools{margin-left:0}
+}
+@container (width < 330px){
+  #tsp.charView.gridPage .charHead .hm{position:absolute;transform:translateX(-50%);margin:0}
+  #tsp.charView.gridPage .albumTools{flex-basis:100%;justify-content:flex-end;margin:0}
+}
 #tsp.charView.grid .lst{grid-template-columns:repeat(3,minmax(0,1fr));gap:13px 9px}
 #tsp.charView.grid .row{overflow:visible;border-radius:13px;touch-action:pan-y}
 #tsp.charView.grid .pick{width:100%;border-radius:13px;overflow:hidden;cursor:pointer;touch-action:pan-y}
@@ -5225,7 +5234,8 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
   const pgEl = () => layer('tsp', '', el => {
     el.addEventListener('click', e => {
       const t = e.target
-      if (t.closest('[data-seg]')) return void safe(pgSeg)()
+      const tab = t.closest('.charHead [data-sv]')
+      if (tab) return void safe(pgSeg)(Number(tab.dataset.sv))
       if (t.closest('.tsp-ed')) return peClick(e)
       const P = PG[pgK]; if (P) safe(P.click)(t, e)
     })
@@ -5243,11 +5253,6 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     el.addEventListener('touchmove', e => { const P = PG[pgK]; if (P && P.tmove) P.tmove(e) }, { passive: false })
     el.addEventListener('contextmenu', e => { if (inEd(e)) return; const P = PG[pgK]; if (P && P.ctx) P.ctx(e) })
   })
-  // 标题左边那一格：在某个分类里面时显示「分类角色 / 分类用户」
-  function pgSegLbl() {
-    const sg = PG_SEG[pgK], b = $('[data-sv="0"]', pgEl()); if (!sg || !b) return
-    b.textContent = pgMode.startsWith('f:') ? (pgK === 'char' ? '分类角色' : '分类用户') : sg[0]
-  }
   function pgOpen(k) {
     const P = PG[k]; if (!P) return
     if (k === 'api') importSavedApis().catch(errs)
@@ -5260,10 +5265,11 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     el.classList.remove('albumPage','gridPage','allPage','charEditing')
     const list = '<div class="tb"></div><div class="mn btns"></div><div class="tagbar"></div><div class="bd"></div>'
     el.innerHTML = sg
-      ? (isAlbumList(k) ? '<svg style="position:fixed;width:0;height:0" aria-hidden="true"><defs><clipPath id="mg-char-pocket" clipPathUnits="objectBoundingBox"><path d="M0 .19 Q0 0 .10 0H.29 C.37 0 .35 .099 .43 .099 H.57 C.65 .099 .63 0 .71 0 H.90 Q1 0 1 .19 V.81 Q1 1 .90 1 H.10 Q0 1 0 .81Z"/></clipPath></defs></svg><div class="hd charHead" hidden></div>' : hdSeg(sg[0], sg[1], 0)) + `<div class="pvs"><div class="pv" data-pv="0">${list}</div><div class="pv tsp-ed" data-pv="1" hidden></div></div>` + FD
+      ? (isAlbumList(k) ? '<svg style="position:fixed;width:0;height:0" aria-hidden="true"><defs><clipPath id="mg-char-pocket" clipPathUnits="objectBoundingBox"><path d="M0 .19 Q0 0 .10 0H.29 C.37 0 .35 .099 .43 .099 H.57 C.65 .099 .63 0 .71 0 H.90 Q1 0 1 .19 V.81 Q1 1 .90 1 H.10 Q0 1 0 .81Z"/></clipPath></defs></svg>' : '') + hdSeg(sg[0], sg[1], 0) + `<div class="pvs"><div class="pv" data-pv="0">${list}</div><div class="pv tsp-ed" data-pv="1" hidden></div></div>` + FD
       : hd(P.title) + list + FD
     $('.mn', el).innerHTML = P.menu || ''
-    pgSegLbl(); pgBar(); pgTagbar(); pgList()
+    if (isAlbumList(k)) $('.hd.sg', el).classList.add('charHead')
+    pgBar(); pgTagbar(); pgList()
     lyOpen(el, pgBack)
     $('.bd', el).scrollTop = 0
   }
@@ -5271,7 +5277,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
   function pgGo(m) {
     if (isAlbumList()) return charUi.go(m)
     pgMode = m; pgMulti = false; pgSel.clear(); pgQ = ''
-    pgSegLbl(); pgBar(); pgTagbar()
+    pgBar(); pgTagbar()
     const b = $('.bd', pgEl())
     slide(b, m !== 'fold', () => { pgList(); if (b) b.scrollTop = 0 })
   }
@@ -5300,13 +5306,14 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     if (isAlbumList(k)) { if (!lyOn(pgEl())) return; charUi.select(id) }
     pgShow(1, () => { peRender(st, host); const b = $('.bd', host); if (b) b.scrollTop = 0 })
   }
-  // 标题的切换开关：从列表切到编辑时，编辑的是现在正在用的角色或用户；切回列表时，有改动先问是否保存
-  async function pgSeg() {
-    const P = PG[pgK]; if (!P || !PG_SEG[pgK]) return
-    if (pgV === 1) { if (!(await peLeave())) return; return pgShow(0, pgList) }
-    const cur = P.cur()
-    if (!cur) return toast(pgK === 'char' ? '现在没有打开角色。长按卡片后点铅笔，可以编辑那一个' : '现在没有正在用的用户', 'info')
-    pgEdit(cur)
+  // 列表编辑正在使用的对象，相册编辑眼前这张卡。切回时走原有保存确认和返回流程。
+  function pgSeg(i) {
+    if (!isAlbumList() || i === pgV) return
+    if (i === 0) return charUi.back()
+    const album = pgEl().classList.contains('albumPage')
+    const id = album ? charUi.current() : PG[pgK].cur()
+    if (!id) return toast(album ? '这里还没有卡片' : pgK === 'char' ? '当前没有打开角色，请先选择一张角色卡' : '当前没有正在使用的用户，请先选择一张用户卡', 'info')
+    return charUi.edit(id)
   }
   // 搜索栏：画完以后，把其他插件加的按钮放在搜索框右边（17.9）
   function pgBar() { const P = PG[pgK]; if (!P) return; const el = pgEl(); $('.tb', el).innerHTML = P.bar(); plMount(el, pgK) }
@@ -5426,7 +5433,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     if (!r || !r.val) return
     if (r.val === '重命名') {
       const q = await askFolder({ title: '重命名分类', input: x.name, ph: '分类名称', ok: '确定', pri: true })
-      if (q && q.val && q.val !== x.name) { x.name = q.val; save(); pgSegLbl(); pgList() }
+      if (q && q.val && q.val !== x.name) { x.name = q.val; save(); pgList() }
       return
     }
     const q = await askFolder({ title: '删除分类', info: `要删除「${x.name}」。里面的${pgK === 'char' ? '角色' : '用户'}不会删除，会回到未分类。` })
@@ -5473,7 +5480,8 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     let current = '', stop, locked = false, savedTop = 0, previous = '', folderView = null, editTop = 0
     let openingTurn=null, gridZoom=null, leaving=null
     const motion = ms => W.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms
-    const inFolder = () => pgMode.startsWith('f:')
+    // 从三列卡片打开的相册沿用当前模式、搜索词和标签，不创建或修改分类。
+    const inAlbum = () => pgMode.startsWith('f:') || !!folderView?.sourceId
     const pic = (p,kind) => {
       const small = sqImg(pgK,p.id) || p.av
       const src = kind === 'thumb' ? small : bust(p.big)
@@ -5486,25 +5494,23 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     }
     function reset(){dispose(true);current='';savedTop=0;previous='';locked=false;gridZoom=null}
     // 一次只保留当前角色或用户列表。列表内容、排序或图片变了就走原来的重绘路径。
-    function restoreFolders(keptPosition=false){
+    function restoreList(keptPosition=false){
       const cache=folderView
+      if(!cache){go('fold');return false}
       folderView=null
-      if(!cache)return false
       const {bd,view}=cache,el=pgEl()
-      if(cache.sig!==PG[pgK].sig() || cache.stamp!==avBust || cache.order!==pgDir()){
-        bd.remove()
-        return false
-      }
+      const reuse=cache.sig===PG[pgK].sig() && cache.stamp===avBust && cache.order===pgDir()
       dispose()
-      pgMode='fold';pgQ='';pgMulti=false;pgSel.clear()
+      pgMode=cache.mode;pgQ=cache.query;pgMulti=false;pgSel.clear()
       view.remove()
       bd.inert=false;bd.classList.remove('parked');bd.style.cssText=cache.style
       if(!$('.tb input',el)){pgBar();pgTagbar()}
-      header()
-      el.classList.remove('multi','srch')
-      if(!keptPosition)bd.scrollTop=savedTop
-      pgSig=cache.sig
-      return true
+      el.classList.remove('multi')
+      el.classList.toggle('srch',!!pgQ.trim())
+      if(reuse){header();pgSig=cache.sig}
+      else pgList()
+      if(!reuse||!keptPosition)bd.scrollTop=savedTop
+      return reuse
     }
     function tool(kind,key,glyph,text,cls='ib',attrs=''){
      return '<button type="button" class="'+cls+'" data-'+kind+'="'+key+'" title="'+esc(text)+'" aria-label="'+esc(text)+'" '+attrs+'><i class="fa-solid fa-'+glyph+'"></i></button>'
@@ -5536,26 +5542,27 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
      '<button class="folderDots" data-a="folderMenu" aria-label="管理'+esc(f.name)+'"><i></i><i></i><i></i></button></article>'
     }
     function bar(q,addT){
-      if(inFolder())return ''
+      if(inAlbum())return ''
       const fold = pgMode==='fold'
       const sort = '<button type="button" class="ib" data-pa="sort" title="切换排序"><span>'+(pgDir()<0?'Z-A':'A-Z')+'</span></button>'
       return (fold?q+tool('pa','all','expand','展开全部'):tool('pa','home','chevron-left','返回分类')+q+sort)
         +(pgMulti?batch():'')+pencil()+tool('pa','add','plus',addT,'ib add')
     }
     function header(){
-      const el=pgEl(), folder=inFolder(), editing=pgV===1
+      const el=pgEl(), folder=inAlbum(), editing=pgV===1
       el.classList.toggle('charEditing',editing)
       el.classList.toggle('albumPage',folder&&!pgMulti&&!editing)
       el.classList.toggle('gridPage',folder&&pgMulti&&!editing)
-      el.classList.toggle('allPage',pgMode==='all'&&!editing)
+      el.classList.toggle('allPage',pgMode==='all'&&!folder&&!editing)
       const h=$('.charHead',el)
-      h.hidden=!folder&&!editing
-      h.innerHTML=h.hidden?'':'<span class="hl">'+tool('pa','back','chevron-left','返回')+'</span>'+
-        (editing?'':'<span class="hm"><b class="ht">'+esc(fdName(pgK,pgMode.slice(2)))+'</b></span>'+(pgMulti?'<div class="albumTools">'+batch()+pencil()+'</div>':''))
+      // 保留主题页同款滑块节点，切换时只更新两边的操作按钮。
+      $('.hl',h).innerHTML=folder||editing?tool('pa','back','chevron-left','返回'):''
+      $('.albumTools',h)?.remove()
+      if(folder&&pgMulti&&!editing)h.insertAdjacentHTML('beforeend','<div class="albumTools">'+batch()+pencil()+'</div>')
     }
     function draw(bd,items){
       dispose()
-      const cur=PG[pgK].cur(), f=fdOf(pgK), folder=inFolder(), search=pgQ.trim().toLowerCase(), dir=pgDir()
+      const cur=PG[pgK].cur(), f=fdOf(pgK), folder=pgMode.startsWith('f:'), search=pgQ.trim().toLowerCase(), dir=pgDir()
       const sort=arr=>arr.sort((a,b)=>(b.pin-a.pin)||dir*a.name.localeCompare(b.name,'zh')||dir*String(a.sub||'').localeCompare(String(b.sub||''),'zh'))
       const folders=new Map(f.list.map(x=>[x.id,[]]))
       for(const p of items){
@@ -5565,10 +5572,12 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       const inside=folder&&folders.get(pgMode.slice(2))
       if(folder&&!inside){pgMode='fold';pgMultiOff()}
       header()
-      const fold=pgMode==='fold', show=fold&&!search
-      if(inside&&!pgMulti){bd.replaceChildren();album(bd,sort(inside));return}
+      const fromList=!!folderView?.sourceId, fold=pgMode==='fold', show=fold&&!search&&!fromList
+      // 相册、缩略图和三列整理共用可见列表，搜索结果也包含已分类的匹配项。
+      const unclassified=fold&&(!search||(pgMulti&&!fromList))
+      const arr=sort(inside || items.filter(p=>!(unclassified&&p.fid)&&(!search||p.find.toLowerCase().includes(search))&&(!pgTF.size||p.tags.some(t=>pgTF.has(t)))))
+      if((inside||fromList)&&!pgMulti){bd.replaceChildren();album(bd,arr);return}
       const top=show?'<div class="fds">'+f.list.map(fd=>folderCard(fd,sort(folders.get(fd.id)))).join('')+'</div><b class="sub">未分类</b>':''
-      const arr=sort(inside || items.filter(p=>!(fold&&(pgMulti||!search)&&p.fid)&&(!search||p.find.toLowerCase().includes(search))&&(!pgTF.size||p.tags.some(t=>pgTF.has(t)))))
       const shown=new Set(arr.map(p=>p.id))
       pgSel.forEach(id=>{if(!shown.has(id))pgSel.delete(id)})
       bd.innerHTML=top+(arr.length?'<div class="lst">'+arr.map(p=>card(p,cur,show)).join('')+'</div>':'<div class="empty">'+(search||pgTF.size?'没有符合的结果':'无')+'</div>')
@@ -5591,14 +5600,15 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       }
       album.classList.add('flying')
       play(photo,[{transform:pose,transformOrigin:'center'},{transform:'translate(-50%,-50%)',transformOrigin:'center'}],360)
-      play(front,[{transform:crop,transformOrigin:'50% 25%'},{transform:'none',transformOrigin:'50% 25%'}],360)
+      const focus=folderView?.sourceId?'center':'50% 25%'
+      play(front,[{transform:crop,transformOrigin:focus},{transform:'none',transformOrigin:focus}],360)
       let at=255
       for(const side of $$('.photo',stage)){
         if(side===photo||side.style.opacity==='0')continue
         play(side,{translate:[(+side.dataset.d<0?'-15px':'15px')+' 0','0 0'],opacity:[0,1]},170,at)
         at+=32
       }
-      play($('.charHead',el),{opacity:[0,1]},160,at)
+      play($('.charHead .hl',el),{opacity:[0,1]},160,at)
       for(const node of $$('.info,.fan,.foot button',album)){
         play(node,{translate:['0 10px','0 0'],opacity:[0,1]},190,at+=38)
       }
@@ -5621,7 +5631,8 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     function foldRole(){
       const el=pgEl(),album=$('.album',el),photo=album&&$('.photo[aria-current=true]',album)
       if(!photo?.offsetWidth||!motion(1))return go('fold')
-      const fid=pgMode.slice(2),frame=album.getBoundingClientRect(),base=el.getBoundingClientRect()
+      const sourceId=folderView?.sourceId, fid=sourceId||pgMode.slice(2)
+      const frame=album.getBoundingClientRect(),base=el.getBoundingClientRect()
       // 先一次读完相册坐标。改动 flying 或 inert 后再读边框会强制浏览器提前排版。
       const left=frame.left-base.left-el.clientLeft,top=frame.top-base.top-el.clientTop
       const stage=photo.parentElement.getBoundingClientRect()
@@ -5653,10 +5664,12 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       if(el.moveBefore)el.moveBefore(album,null)
       else el.appendChild(album)
       // 原列表仍在原位时直接沿用展开前的封面数据；旋转屏幕或内容更新后重新定位。
-      if(!restoreFolders(!!target)){target=null;go('fold')}
+      if(!restoreList(!!target))target=null
       const list=$('.pvs',el)
       if(!target){
-        const folder=$$('.folder',list).find(f=>f.dataset.fid===fid),paper=folder&&$('.paper.front',folder)
+        const paper=sourceId
+          ? $$('.row[data-id]',list).find(row=>row.dataset.id===sourceId)?.querySelector('.pick')
+          : $$('.folder',list).find(f=>f.dataset.fid===fid)?.querySelector('.paper.front')
         if(!paper?.offsetWidth){album.remove();return}
         target={paper,rect:paper.getBoundingClientRect(),tilt:W.getComputedStyle(paper).transform,fw:paper.offsetWidth,fh:paper.offsetHeight}
       }
@@ -5681,7 +5694,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
           {transform:to,opacity:main?1:0}],main?350:310)
       }
       if(img){
-        img.style.transformOrigin='50% 25%'
+        img.style.transformOrigin=sourceId?'center':'50% 25%'
         play(img,[{transform:crop},{transform:'scale('+zoom/sx+','+zoom/sy+')'}],350)
       }
       play(list,[{opacity:0},{opacity:.04,offset:.23},{opacity:1}],339)
@@ -5698,29 +5711,32 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       W.addEventListener('resize',finish)
       return animations.at(-1).finished.then(finish,finish)
     }
-    function enter(folder){
-      const el=pgEl(),front=$('.paper.front img',folder),from=front?.getBoundingClientRect()
-      const tilt=front&&W.getComputedStyle(front.parentElement).transform
+    function enter(entry){
+      const sourceId=entry.dataset.id, fid=entry.dataset.fid
+      const el=pgEl(), paper=$(sourceId?'.pick':'.paper.front',entry)
+      const front=paper&&$('img',paper), from=front?.getBoundingClientRect()
+      const tilt=paper&&W.getComputedStyle(paper).transform
       const fw=front?.offsetWidth,fh=front?.offsetHeight
       const bd=$('.bd',el)
-      savedTop=bd.scrollTop;current=''
+      if(!bd.contains(entry)||inAlbum()||leaving?.close)return
+      savedTop=bd.scrollTop;current=sourceId||''
       if(!pgMulti){
         // 原列表留在原页面内，图片和插件控件不必再次挂载。相册单独占用滚动区。
         const view=D.createElement('div'),r=bd.getBoundingClientRect(),base=el.getBoundingClientRect()
-        folderView={bd,view,sig:pgSig,stamp:avBust,order:pgDir(),style:bd.style.cssText}
-        if(fw&&fh)folderView.landing={fid:folder.dataset.fid,paper:front.parentElement,rect:from,tilt,fw,fh,
+        folderView={bd,view,sourceId,mode:pgMode,query:pgQ,sig:pgSig,stamp:avBust,order:pgDir(),style:bd.style.cssText}
+        if(fw&&fh)folderView.landing={fid:sourceId||fid,paper,rect:from,tilt,fw,fh,
           left:base.left,top:base.top,width:base.width,height:base.height}
         view.className='bd'
         bd.before(view)
         bd.inert=true;bd.classList.add('parked')
         Object.assign(bd.style,{position:'absolute',willChange:'opacity',left:r.left-base.left+'px',top:r.top-base.top+'px',
           width:r.width+'px',height:r.height+'px',opacity:'0',pointerEvents:'none'})
-        pgMode='f:'+folder.dataset.fid
+        if(!sourceId)pgMode='f:'+fid
         pgList()
-      }else pgGo('f:'+folder.dataset.fid)
+      }else pgGo('f:'+fid)
       const target=$('.photo[aria-current=true]',el)
       if(!target||!front?.naturalHeight||!fw||!fh||!motion(1))return
-      // 把文件夹最前面那张原图直接交给相册，始终只有一个可见的主图。
+      // 从点中的卡片或文件夹封面放大，始终只有一个可见的主图。
       // 相册已有同源图片时保留原封面节点，避免退场再请求封面。
       const main=target.firstElementChild
       if(main)main.loading='eager'
@@ -5728,7 +5744,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       target.style.setProperty('--ratio',front.naturalWidth/front.naturalHeight)
       const stage=target.parentElement,rect=stage.getBoundingClientRect(),to=target.getBoundingClientRect()
       if(!to.width||!to.height)return
-      if(pgK==='char')return unfoldRole(el,target,target.firstElementChild,from,tilt,fw,fh)
+      if(sourceId||pgK==='char')return unfoldRole(el,target,target.firstElementChild,from,tilt,fw,fh)
       const opening=[],album=$('.album',el)
       const play=(node,frames,options)=>opening.push(node.animate(frames,options))
       const fade=(node,delay,duration)=>play(node,[{opacity:0},{opacity:1}],{delay,duration,fill:'backwards',easing:'ease-out'})
@@ -5743,7 +5759,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       // 第一段只放大封面，第二段显露相邻卡，第三段再淡入文字、缩略条和操作区。
       for(const card of $$('.photo',stage))if(card!==target&&card.style.opacity!=='0')fade(card,duration,125)
       const restAt=duration+(stage.childElementCount>1?125:0)
-      for(const node of $$('.charHead,.album .info,.album .fan,.album .foot',el))fade(node,restAt,165)
+      for(const node of $$('.charHead .hl,.album .info,.album .fan,.album .foot',el))fade(node,restAt,165)
       const finish=()=>{
         for(const anim of opening)anim.cancel()
         album.removeEventListener('pointerdown',finish,true)
@@ -5757,7 +5773,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       stop=((detach)=>()=>{finish();detach?.()})(stop)
     }
     function go(m){
-      if(m==='fold'&&inFolder()&&restoreFolders())return
+      if(m==='fold'&&folderView)return restoreList()
       if(pgMode==='all'||m==='all'){pgTF.clear();pgTO=pgTM=false;savedTop=0}
       pgMode=m;pgQ='';pgMultiOff();pgList()
       $('.bd',pgEl()).scrollTop=m==='fold'?savedTop:0
@@ -5790,7 +5806,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
         }
         if(pgMulti){
           if(!job.close){pgMultiOff();pgList();return}
-        }else if(inFolder())await foldRole()
+        }else if(inAlbum())await foldRole()
         else if(!job.close)go('fold')
         if(job.close&&active())pgClose()
       }finally{
@@ -5799,7 +5815,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     }
     // 两面用同一个侧边位置交接。返回时镜像延迟并反播同一组关键帧和曲线。
     const edge=220,unfold=340
-    function turnFaces(origin,list,editor,heading,r,dest,transform,reverse=false,full=null){
+    function turnFaces(origin,list,editor,r,dest,transform,reverse=false,full=null){
       const x=r.left+r.width/2-dest.left-dest.width/2,y=r.top+r.height/2-dest.top-dest.height/2
       const tr=transform==='none'?'':transform
       const play=(node,frames,delay,duration,easing='linear')=>node.animate(frames,{
@@ -5807,10 +5823,10 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
         direction:reverse?'reverse':'normal',fill:reverse?'both':node===editor?'backwards':'forwards'
       })
       const front=play(origin,[{transform:tr||'none'},{transform:tr+' perspective(900px) rotateY(-90deg)'}],0,edge,'cubic-bezier(.4,0,.72,.58)')
-      const fades=[list,heading].filter(Boolean).map(node=>play(node,[{opacity:1},{opacity:0}],edge-95,95))
+      const fade=play(list,[{opacity:1},{opacity:0}],edge-95,95)
       const start='translate('+x+'px,'+y+'px) perspective(900px) rotateY(90deg) scale('+r.width/dest.width+','+r.height/dest.height+')'
       const back=play(editor,[{transform:start,opacity:.55},full||{transform:'translate(0,0) perspective(900px) rotateY(0deg) scale(1,1)',opacity:1}],edge,unfold,'cubic-bezier(.26,.6,.32,1)')
-      return [front,...fades,back]
+      return [front,fade,back]
     }
     function returnRole(el,box,go){
       const editor=$('.pv[data-pv="1"]',box),list=$('.pv[data-pv="0"]',box)
@@ -5822,18 +5838,18 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       go();header()
       $('.bd',list).scrollTop=editTop
       if(!motion(1)||!height||elapsed<=0)return
-      const origin=inFolder()?$('.photo[aria-current=true]',list):$$('.row[data-id]',list).find(row=>row.dataset.id===previous)?.querySelector('.pick')
+      const origin=inAlbum()?$('.photo[aria-current=true]',list):$$('.row[data-id]',list).find(row=>row.dataset.id===previous)?.querySelector('.pick')
       const r=origin?.getBoundingClientRect()
       if(!r?.width||!r.height||!box.offsetWidth)return
-      // 三列列表没有编辑页标题栏。让资料页留在原高度，卡面按恢复滚动后的实际位置对齐。
+      // 让资料页留在原高度，卡面按恢复滚动后的实际位置对齐。
       box.inert=true
       box.style.setProperty('--edit-height',height+'px')
       box.classList.add('returning')
       editor.hidden=false
       const dest=editor.getBoundingClientRect()
       const dx=was.left+was.width/2-dest.left-dest.width/2,dy=was.top+was.height/2-dest.top-dest.height/2
-      const full=inFolder()?null:{transform:'translate('+dx+'px,'+dy+'px) perspective(900px) rotateY(0deg) scale('+was.width/dest.width+','+was.height/dest.height+')',opacity:alpha}
-      const animations=turnFaces(origin,list,editor,$('.charHead .hm',el),r,dest,W.getComputedStyle(origin).transform,true,full)
+      const full=inAlbum()?null:{transform:'translate('+dx+'px,'+dy+'px) perspective(900px) rotateY(0deg) scale('+was.width/dest.width+','+was.height/dest.height+')',opacity:alpha}
+      const animations=turnFaces(origin,list,editor,r,dest,W.getComputedStyle(origin).transform,true,full)
       if(elapsed<edge+unfold)for(const a of animations)a.currentTime=edge+unfold-elapsed
       const detach=stop
       function finish(){
@@ -5854,7 +5870,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     function show(i,go){
       const el=pgEl(), box=$('.pvs',el)
       if(!i&&previous!=null)return returnRole(el,box,go)
-      const origin=inFolder()?$('.photo[aria-current=true]',el):$$('.row[data-id]',el).find(r=>r.dataset.id===previous)?.querySelector('.av')
+      const origin=inAlbum()?$('.photo[aria-current=true]',el):$$('.row[data-id]',el).find(r=>r.dataset.id===previous)?.querySelector('.av')
       const r=origin?.getBoundingClientRect()
       const run=()=>{
         if(!isAlbumList()||!box.isConnected||!lyOn(el))return
@@ -5863,12 +5879,12 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
         const dest=box.getBoundingClientRect()
         if(i && r?.width && dest.width){
           const x=r.left+r.width/2-dest.left-dest.width/2,y=r.top+r.height/2-dest.top-dest.height/2
-          const start='perspective(1100px) translate('+x+'px,'+y+'px) rotateY('+(inFolder()?88:0)+'deg) scale('+r.width/dest.width+','+r.height/dest.height+')'
+          const start='perspective(1100px) translate('+x+'px,'+y+'px) rotateY('+(inAlbum()?88:0)+'deg) scale('+r.width/dest.width+','+r.height/dest.height+')'
           const zoom=box.animate([{transform:start,opacity:.35},{transform:'none',opacity:1}],{duration:340,easing:'cubic-bezier(.2,.7,.3,1)'})
           gridZoom=zoom
         }else box.animate([{opacity:.35},{opacity:1}],{duration:200})
       }
-      if(!i||!inFolder()||!origin||!r.width||!motion(1))return run()
+      if(!i||!inAlbum()||!origin||!r.width||!motion(1))return run()
       if(!box.isConnected||!lyOn(el))return
       const list=origin.closest('.pv'),editor=$('.pv[data-pv="1"]',box)
       const dest=box.getBoundingClientRect()
@@ -5879,7 +5895,7 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
       box.classList.add('turning')
       box.inert=true
       list.hidden=false
-      const animations=turnFaces(origin,list,editor,$('.charHead .hm',el),r,dest,tr)
+      const animations=turnFaces(origin,list,editor,r,dest,tr)
       const back=animations.at(-1)
       const detach=stop
       function finish(){
@@ -5905,7 +5921,11 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
 
       if(!arr.some(p=>p.id===current))current=arr[0]?.id||0;
 
-      if(!n){main.insertAdjacentHTML('beforeend','<div class="empty grow">这个分类还是空的</div>');return}
+      if(!n){
+        const msg=folderView?.sourceId ? (pgQ.trim()||pgTF.size?'没有符合的结果':'无') : '这个分类还是空的'
+        main.insertAdjacentHTML('beforeend','<div class="empty grow">'+msg+'</div>')
+        return
+      }
       const cards=cls=>arr.map((p,i)=>'<button class="'+cls+'" data-idx="'+i+'" aria-label="'+(cls==='photo'?'查看或编辑':'切换到')+esc([p.name,p.sub].filter(Boolean).join(' · '))+'">'+(cls==='photo'?'':pic(p,cls))+'</button>').join('');
       const controls='<div class="btns"><button type="button" data-pa="multi">编辑</button><button type="button" class="pri" data-pa="chat">'+(pgK==='user'?'使用此身份':'进入聊天')+'</button></div>'
       main.insertAdjacentHTML('beforeend','<div class="album"><div class="stage">'+cards('photo')+'</div><div class="info" aria-live="polite"><h2></h2><p class="sub"></p></div><div class="fan" aria-label="'+(pgK==='user'?'用户':'角色')+'缩略图">'+cards('thumb')+'</div><div class="foot line between">'+controls+'</div></div>');
@@ -6042,7 +6062,14 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
     }
     return {
       items: o.items, title: o.title, menu: o.menu || '', cur: o.cur, grid: o.grid, fold: true,
-      sig: () => o.items().map(x => [x.id, x.name, x.sub || '', x.pin ? 1 : 0, x.tags.join(','), sqImg(pgK, x.id)].join(':')).join('|') + '#' + JSON.stringify(fdOf(pgK)),
+      sig: () => {
+        // 身份描述也参与搜索。只记录是否命中，避免返回时复用已过期的用户列表。
+        const query = pgK === 'user' && pgQ.trim().toLowerCase()
+        return o.items().map(x => {
+          const key = [x.id, x.name, x.sub || '', x.pin ? 1 : 0, x.tags.join(','), sqImg(pgK, x.id)].join(':')
+          return query ? key + ':' + Number(x.find.toLowerCase().includes(query)) : key
+        }).join('|') + '#' + JSON.stringify(fdOf(pgK))
+      },
       // 带 del 类的按钮只在多选时显示（见 2.9）
       bar: () => {
         const q = `<input type="search" class="fi" placeholder="${esc(o.ph)}" value="${esc(pgQ)}">`
@@ -6218,14 +6245,14 @@ html.ts-on body #tsp.charView.grid .av{border-radius:13px!important}
           return
         }
         if (!t.closest('[data-pick]')) return
-        // 多选时点一行只勾选；平时点一行切换到它，然后收起页面
+        // 整理时只勾选。平时角色卡和用户卡都从当前列表进入相册。
         if (pgMulti) {
           if (pgSel.has(id)) pgSel.delete(id); else pgSel.add(id)
           const ck = $('.ck', row); if (ck) ck.classList.toggle('on', pgSel.has(id))
           if (isAlbumList()) $('.pick',row)?.setAttribute('aria-pressed',String(pgSel.has(id)))
           return
         }
-        if (isAlbumList()) return charUi.edit(id)
+        if (isAlbumList()) return charUi.enter(row)
         return o.use(id)
       },
     }
